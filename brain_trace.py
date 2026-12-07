@@ -2,7 +2,8 @@
 
 Exports only: tool names, a short target (file path, command description, query), timings,
 success or failure, token counts per model request, the visible text of user and assistant
-messages, a marker where private reasoning happened, and the agent's own to-do list (each item's
+messages (in Projects sessions: the operator's messages relayed to the session and the replies it
+posts to the project), a marker where private reasoning happened, and the agent's own to-do list (each item's
 text clipped short, and its status) as it changes. Never reasoning content, tool inputs beyond
 the short target and the to-do items, or tool outputs.
 
@@ -10,19 +11,43 @@ Transcripts are read incrementally: each Builder remembers its file offset and o
 lines appended since the last poll.
 """
 import glob
+import html
 import json
 import os
 import re
+import time
 
 HOME = os.path.expanduser("~")
 SERVERS = {"claude-artifacts": "artifacts", "ccd_turn": "turn", "Claude_Browser": "browser",
-           "ccd_session": "session", "ccd_view": "view", "terminal": "terminal"}
+           "ccd_session": "session", "ccd_view": "view", "terminal": "terminal",
+           "claude-code-remote": "project"}
 SCRATCH = re.compile(r"^/tmp/claude-\d+/s/[^/]+/scratchpad")
 PASTED = re.compile(r"<pasted_content[^>]*>.*?</pasted_content>", re.S)
 ASKS = ("AskUserQuestion", "ExitPlanMode")  # tool calls that wait on the operator
 TURN_END = ("end_turn", "stop_sequence")
 STATUS = {"pending": "p", "in_progress": "a", "completed": "d"}
 PLAN_MAX, PLAN_ITEM = 14, 64
+# Projects sessions: operator messages arrive wrapped in <wake> (direct) or <relay> (picked by the
+# coordinator); only the human-written ones count as prompts
+RELAYED = (re.compile(r'<message\b([^>]*\bfrom="human"[^>]*)>(.*?)</message>', re.S),
+           re.compile(r'<cited\b([^>]*\bauthor="user"[^>]*)>(.*?)</cited>', re.S))
+MSG_ID = re.compile(r'(?<![\w-])id="([^"]+)"')
+UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+# A Bash call without a description is labelled with the programs it runs. Builtins and glue are
+# dropped; plain file tools only show when nothing else ran.
+SH_SKIP = {"cd", "pushd", "popd", "export", "set", "unset", "source", ".", "true", "false", "exit",
+           "wait", "sleep", "for", "do", "done", "while", "until", "if", "then", "elif", "else", "fi",
+           "case", "esac", "in", "[", "[[", "test", "echo", "printf", "local", "read", "trap", "shift",
+           "function", "return", "break", "continue"}
+SH_PLAIN = {"cat", "ls", "head", "tail", "wc", "sort", "uniq", "cut", "tr", "sed", "awk", "grep",
+            "rg", "find", "xargs", "tee", "touch", "cp", "mv", "rm", "mkdir", "chmod", "ln", "date",
+            "pwd", "which", "stat", "du", "df", "file", "less", "diff", "basename", "dirname", "realpath", "jq"}
+SH_SUB = {"git", "npm", "pnpm", "yarn", "npx", "bun", "docker", "podman", "systemctl", "journalctl",
+          "gh", "cargo", "go", "pip", "pip3", "uv", "kubectl", "make", "apt", "brew", "deno", "supabase"}
+SH_RUN = {"python", "python3", "node", "bash", "sh", "zsh", "tsx", "ts-node"}
+SH_WRAP = {"sudo", "time", "nohup", "env", "exec", "command", "timeout"}
+HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
 
 
 def projects_root():
@@ -50,6 +75,51 @@ def short_path(p, cwd=""):
     if p.startswith(HOME):
         return "~" + p[len(HOME):]
     return p
+
+
+def shell_gist(cmd):
+    """'git status && git log | head' -> 'git status · git log'. Program names only, no arguments
+    beyond a subcommand or a script's file name."""
+    lines, out, end = str(cmd or "").split("\n"), [], None
+    for ln in lines:  # drop heredoc bodies: they are data, not commands
+        if end is not None:
+            if ln.strip() == end:
+                end = None
+            continue
+        out.append(ln)
+        m = HEREDOC.search(ln)
+        if m:
+            end = m.group(1)
+    names = []
+    for seg in re.split(r"&&|\|\||[;|&\n()]", "\n".join(out)):
+        toks = seg.split()
+        while toks and (toks[0] in SH_WRAP or re.match(r"^\w+=", toks[0]) or re.fullmatch(r"\d+[smh]?", toks[0])):
+            toks.pop(0)
+        if not toks:
+            continue
+        p = toks[0].rsplit("/", 1)[-1].strip("{}!")
+        if not re.fullmatch(r"[A-Za-z_][\w.+-]*", p) or p in SH_SKIP:
+            continue
+        args = [t for t in toks[1:] if not t.startswith("-")]
+        a0 = args[0] if args else ""
+        if p in SH_SUB and re.fullmatch(r"[a-z][\w:-]*", a0):
+            p += " " + a0
+        elif p in SH_RUN:
+            if re.fullmatch(r"[\w./~-]+\.\w+", a0):
+                p += " " + a0.rsplit("/", 1)[-1]
+            elif "-c" in toks or a0 == "-" or a0.startswith("<<") or "-e" in toks:
+                p += " inline"
+        elif p == "cat" and ">" in toks[:-1]:
+            p = "write " + toks[toks.index(">") + 1].rsplit("/", 1)[-1]
+        elif p in SH_PLAIN:
+            files = [t for t in args if re.fullmatch(r"[\w./~-]+\.\w{1,5}", t)]
+            if files:
+                p += " " + files[-1].rsplit("/", 1)[-1]
+        if p not in names:
+            names.append(p)
+    real = [n for n in names if n.split()[0] not in SH_PLAIN or n.startswith("write ")]
+    pick = real or names
+    return " · ".join(pick[:4]) + (" …" if len(pick) > 4 else "") if pick else (str(cmd or "").split() or [""])[0]
 
 
 def tool_name(n):
@@ -82,7 +152,7 @@ def target(n, inp, cwd):
     if "file_path" in inp:
         return short_path(inp["file_path"], cwd)
     if n == "Bash":
-        return inp.get("description") or (str(inp.get("command", "")).split() or [""])[0]
+        return inp.get("description") or shell_gist(inp.get("command"))
     if n == "AskUserQuestion":
         q = inp.get("questions") or []
         return f"{len(q)} question{'s' if len(q) != 1 else ''}"
@@ -111,6 +181,8 @@ def target(n, inp, cwd):
         return inp.get("intro") or ("advance step" if inp.get("advance") else "update plan")
     if n.endswith("__wrap_up"):
         return "wrap up the turn"
+    if n.endswith("__send_message"):
+        return "message to " + ("the coordinator" if inp.get("session_id") == "@parent" else "another session")
     acts = inp.get("actions")
     if isinstance(acts, list):
         return " → ".join(str(a.get("name", "")) for a in acts if isinstance(a, dict))
@@ -127,7 +199,8 @@ class Builder:
         self.path, self.sa, self.label = path, sa, label
         self.off, self.ev, self.by_id, self.ctx, self.order = 0, [], {}, 0, []
         self.plan, self.plan_title = [], ""  # the agent's to-do list: [[text, "p"|"a"|"d", task id]]
-        self.meta = {"cwd": cwd, "title": "", "branch": "", "id": ""}
+        self.meta = {"cwd": cwd, "title": "", "branch": "", "id": "", "card": "", "ask": ""}
+        self.relayed = set()  # ids of Projects messages already shown (relays repeat them)
 
     def poll(self):
         try:
@@ -167,6 +240,8 @@ class Builder:
             m["cwd"] = o["cwd"]
         if o.get("gitBranch"):
             m["branch"] = o["gitBranch"]
+        if o.get("projectsSession"):
+            m["projects"] = True
         if o.get("sessionId") and not m["id"]:
             m["id"] = o["sessionId"]
         if t == "custom-title" and o.get("customTitle"):
@@ -188,6 +263,8 @@ class Builder:
                     self._add({"k": "say", "t": ts, "x": clip(b["text"], 240), "c": self.ctx})
                 elif bt == "tool_use":
                     n = b.get("name", "")
+                    if self._project_post(n, b.get("input"), ts):
+                        continue
                     s = tool_name(n)
                     e = self._add({"k": "tc", "t": ts, "tool": s, "cat": category(n, s),
                                    "tg": clip(target(n, b.get("input"), cwd), 90), "c": self.ctx})
@@ -201,6 +278,8 @@ class Builder:
             # the reply that ends a turn: from here on the session waits for the operator
             if msg.get("stop_reason") in TURN_END and len(self.ev) > n0:
                 self.ev[-1]["fin"] = True
+        elif t == "user" and isinstance(c, str) and c.startswith(("<wake", "<relay")) and self.sa is None:
+            self._relayed(c, ts)
         elif t == "user" and not o.get("isMeta") and not o.get("isCompactSummary"):
             if self.sa is not None:
                 if isinstance(c, list):
@@ -222,6 +301,37 @@ class Builder:
         e = self._add({"k": "u", "t": ts, "x": clip(text, 200)})
         if text.startswith("[Request interrupted"):
             e["fin"] = True  # the operator stopped the turn
+
+    def _relayed(self, text, ts):
+        """Operator messages inside a Projects <wake> or <relay>, each shown once."""
+        for rx in RELAYED:
+            for m in rx.finditer(text):
+                mid = MSG_ID.search(m.group(1))
+                if mid and mid.group(1) in self.relayed:
+                    continue
+                if mid:
+                    self.relayed.add(mid.group(1))
+                body = html.unescape(m.group(2)).strip()
+                if body:
+                    self.meta["ask"] = self.meta["ask"] or clip(body, 80)
+                    self._add({"k": "u", "t": ts, "x": clip(body, 200)})
+
+    def _project_post(self, n, inp, ts):
+        """A Projects session talks to the operator through send_message, not plain text: a post to
+        the project channel becomes a reply, a live status card a plan step. True when handled."""
+        if not n.endswith("__send_message") or "claude-code-remote" not in n:
+            return False
+        inp = inp if isinstance(inp, dict) else {}
+        msg = str(inp.get("message") or "").strip()
+        if inp.get("visibility") != "posted_to_shared_channel" or not msg:
+            return False  # a message to another agent: an ordinary tool call
+        if inp.get("live_status"):
+            head = clip(re.sub(r"[*_`#]", "", msg.split("\n", 1)[0]), 80)
+            self.meta["card"] = head
+            self._add({"k": "tc", "t": ts, "tool": "project.status", "cat": "plan", "tg": head, "c": self.ctx, "ok": True, "end": ts})
+        else:
+            self._add({"k": "say", "t": ts, "x": clip(msg, 240), "c": self.ctx})
+        return True
 
     def _plan(self, n, inp):
         """Apply a to-do tool call to the running list. True when the list changed."""
@@ -287,6 +397,7 @@ class Session:
         self.path = path
         self.main = Builder(path)
         self.subs = {}  # meta file -> Builder
+        self.done = set()  # meta files of subagents known to have finished
 
     def poll(self):
         changed = self.main.poll()
@@ -313,17 +424,44 @@ class Session:
     def info(self):
         m = self.main.meta
         proj = os.path.basename(m["cwd"].rstrip("/")) if m["cwd"] else ""
-        if re.fullmatch(r"[0-9a-f-]{36}", proj or ""):
-            proj = os.path.basename(os.path.dirname(m["cwd"].rstrip("/"))) + "/" + proj[:8]
-        return {"id": os.path.basename(self.path)[:-6], "title": m["title"] or "untitled session",
-                "project": proj, "branch": m["branch"]}
+        if UUID.fullmatch(proj or ""):
+            proj = repo_name(m["cwd"]) or os.path.basename(os.path.dirname(m["cwd"].rstrip("/"))) + "/" + proj[:8]
+        title = m["title"] or m["card"] or m["ask"] or "untitled session"
+        return {"id": os.path.basename(self.path)[:-6], "title": title,
+                "project": proj, "branch": m["branch"], "projects": bool(m.get("projects"))}
 
     def state(self):
         """'ask' while a question or plan waits on the operator, 'wait' once a turn has ended, else 'work'."""
         ev = self.main.ev
         if any(e["k"] == "tc" and e.get("cat") == "ask" and "ok" not in e for e in ev[-60:]):
             return "ask"
-        return "wait" if ev and ev[-1].get("fin") else "work"
+        if not (ev and ev[-1].get("fin")):
+            return "work"
+        # a Projects session ends its turn while its background subagents carry on: still working
+        return "work" if self.main.meta.get("projects") and self.lanes_running() else "wait"
+
+    def lanes_running(self, stale=600):
+        """True while a subagent has neither handed back nor been marked finished, and wrote in the
+        last `stale` seconds."""
+        for meta, b in self.subs.items():
+            if meta in self.done:
+                continue
+            finished = any(e.get("tool") == "SubagentHandback" for e in b.ev[-5:])
+            if not finished:
+                try:
+                    with open(meta) as f:
+                        finished = bool(json.load(f).get("finished"))
+                except (OSError, ValueError, AttributeError):
+                    pass
+            if finished:
+                self.done.add(meta)
+                continue
+            try:
+                if time.time() - os.path.getmtime(b.path) < stale:
+                    return True
+            except OSError:
+                pass
+        return False
 
     def summary(self):
         """A small live card for the fleet view: what this session is doing right now."""
@@ -345,6 +483,30 @@ class Session:
         if info["last"] and info["last"].get("x"):
             info["last"]["x"] = clip(info["last"]["x"], 90)
         return info
+
+
+_REPOS = {}
+
+
+def repo_name(cwd):
+    """A folder named by a UUID (a Projects checkout): its git remote's or package's name instead."""
+    if cwd not in _REPOS:
+        name = ""
+        try:
+            with open(os.path.join(cwd, ".git", "config")) as f:
+                m = re.search(r'\[remote "origin"\][^\[]*?url\s*=\s*(\S+)', f.read())
+            if m:
+                name = re.sub(r"\.git$", "", m.group(1).rstrip("/")).rsplit("/", 1)[-1].rsplit(":", 1)[-1]
+        except OSError:
+            pass
+        if not name:
+            try:
+                with open(os.path.join(cwd, "package.json")) as f:
+                    name = str(json.load(f).get("name") or "")
+            except (OSError, ValueError, AttributeError):
+                pass
+        _REPOS[cwd] = clip(name, 40)
+    return _REPOS[cwd]
 
 
 def activity(path):

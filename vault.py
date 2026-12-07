@@ -1,10 +1,10 @@
 """Find the Obsidian vaults on this machine and relate their notes to a Claude Code session.
 
 Vaults come from Obsidian's own registry (native, Flatpak and Snap installs) plus any folders in
-$AGENT_BRAIN_VAULTS (colon-separated). Each vault is indexed in memory: note titles, wikilinks,
-tags and the set of words in each note. A session is matched against the notes by the words in
-its title, prompts, replies and tool targets, weighted so that rare words count more than common
-ones; notes the session itself read or wrote rank first.
+$AGENT_BRAIN_VAULTS (colon-separated; semicolon-separated on Windows). Each vault is indexed in
+memory: note titles, wikilinks, tags and the set of words in each note. A session is matched against
+the notes by the words in its title, prompts, replies and tool targets, weighted so that rare words
+count more than common ones; notes the session itself read or wrote rank first.
 
 Only note titles, paths inside the vault, matched keywords and the link structure leave this
 module. Never note contents. It is served on 127.0.0.1 only and never baked into a hosted copy.
@@ -61,7 +61,8 @@ def find_vaults():
         for v in (data.get("vaults") or {}).values():
             if isinstance(v, dict) and v.get("path"):
                 out.append(v["path"])
-    out += [p for p in os.environ.get("AGENT_BRAIN_VAULTS", "").split(":") if p]
+    # os.pathsep: ":" here, ";" on Windows, where a ":" is part of every path (C:\\...)
+    out += [p for p in os.environ.get("AGENT_BRAIN_VAULTS", "").split(os.pathsep) if p]
     seen, vaults = set(), []
     for p in out:
         p = os.path.realpath(os.path.expanduser(p))

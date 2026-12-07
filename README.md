@@ -62,11 +62,32 @@ If a phone cannot connect, a firewall may be in the way (for ufw:
   the last 3 hours, including hidden ones (with a show button) and ones too quiet for the bar.
   Rewinding a chat in the desktop app copies it into a new transcript; the old copy is not listed,
   and a link to it opens the chat. It comes back if you resume it again in a terminal.
+- **History.** The history button on the session bar finds any session on this computer, however old:
+  newest first, searchable by title, project, date (`2026-11`, `november`) or the start of an id. Picking one pins it
+  (`?session=<id>`) and the timeline replays it: click or drag the timeline, step with the arrows, or
+  press replay (it plays from the cursor; from the end, the last 200 steps). A strip under the session
+  bar says you are in a past session; **back to live** follows the active one again. A session without a
+  title is named by the desktop app's title or by its first prompt. The server reads only the start and
+  end of each transcript, once, and again when it changes; the first search over a long history takes a
+  few seconds and the list fills in meanwhile. A hosted replay has no history.
+- **Token history.** How full the context was at every step, on the timeline's own time axis (a drop is a
+  compaction), with what had been used up to the cursor: all tokens, output, uncached input, cache
+  writes and cache reads. Click or drag the chart to move the cursor. Each reply is counted once,
+  although the transcript repeats its usage on every record of it. The line is the main agent's context
+  (subagents have their own); the totals include subagents, and say how much of them. A Projects project
+  shows one line per thread and adds all the threads shown (the 12 most recent); with one thread picked,
+  only that one. Only what the transcripts record is counted: not subagents of subagents, which the
+  trace does not show, nor requests Claude Code does not write there. Tokens only, no prices.
 - **Whose turn.** Each session shows whether Claude is working, waiting for you (its turn has ended
   or you interrupted it), or asking you something (a question or a plan to approve). The browser
   tab title carries the followed session's state, so a background tab shows when you are needed.
   Fleet tiles: a gold dot while working, a ring on your turn, a white pulse while asking.
 
+- **Notifications.** Off by default. In ⚙, have the browser tell you when a session asks you something,
+  or also when it becomes your turn: any session in the fleet, only on a change, and not the one you are
+  looking at. Clicking it pins that session; the page has to be open. Browsers allow this only on
+  `127.0.0.1`/`localhost` or over https, so not on the plain-http Tailscale or local network links, and
+  some mobile browsers cannot show them.
 - **3D trace.** The trace is a flythrough: the current step sits at the front of a helix spine,
   older steps recede into the fog, inputs hang on a wall to the left and outputs on one to the
   right, and each new step flies the scene back by one. Drag to orbit, right-drag (or shift-drag)
@@ -116,7 +137,8 @@ If a phone cannot connect, a firewall may be in the way (for ufw:
 ## Privacy
 
 Only these leave a transcript: tool names, a short target (file path, command description or,
-without one, the names of the programs the command runs, query), timings, success or failure, token counts, the visible text of messages, the agent's
+without one, the names of the programs the command runs, query), timings, success or failure, token counts, the visible text of messages (the first
+prompt also names an untitled session, in the tabs and the history), the agent's
 to-do items (clipped to 64 characters, with their status), and a marker where private reasoning
 happened. Never reasoning content, full tool inputs or tool outputs. The
 server answers this machine only, unless you opt in to your Tailscale devices or keyed local
@@ -130,14 +152,14 @@ vault, matched words, tags and links, never note contents, and none of it goes i
 | `AGENT_BRAIN_ROOT` | `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects` | Where transcripts live |
 | `AGENT_BRAIN_SWITCH_AFTER` | `20` | Seconds of quiet before following another session |
 | `AGENT_BRAIN_FLEET_WINDOW` | `10800` | Seconds of recent activity that earn a fleet tile |
-| `AGENT_BRAIN_VAULTS` | | Extra Obsidian vault folders, colon-separated |
+| `AGENT_BRAIN_VAULTS` | | Extra Obsidian vault folders, colon-separated (semicolon-separated on Windows) |
 
 ## Files
 
 | File | Role |
 | --- | --- |
 | `brain_trace.py` | Incremental transcript reader and sanitizer (`Session`, `Builder`) |
-| `livesrv.py` | HTTP server: `/` page, `/events` and `/fleet` SSE streams, `/sessions` and `/vault` JSON |
+| `livesrv.py` | HTTP server: `/` page, `/events` and `/fleet` SSE streams, `/history`, `/sessions` and `/vault` JSON |
 | `access.py` | Who may open the page: this machine, opt-in Tailscale devices, keyed local devices |
 | `vault.py` | Finds and indexes Obsidian vaults, relates their notes to a session |
 | `hud.html` | The page template; `build.py` turns it into `index.html` (gitignored) |
@@ -145,7 +167,7 @@ vault, matched words, tags and links, never note contents, and none of it goes i
 | `sync.py` | Prints events not yet pushed, for updating a hosted replay copy |
 | `install.sh` | Installs `systemd/agent-brain.service.in` as a user service |
 | `install.ps1` | Windows: builds, starts the server and adds it to the Startup folder |
-| `tests/` | `smoke.py` runs the server against fake transcripts from `fakefleet.py` |
+| `tests/` | `smoke.py` runs the server against fake transcripts from `fakefleet.py`, and the checks in `server_checks.py`; GitHub Actions runs it on Linux and Windows |
 
 ## Change it
 

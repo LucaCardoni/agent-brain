@@ -3,13 +3,15 @@
 Exports only: tool names, a short target (file path, command description, query), timings,
 success or failure, token counts per model request, the visible text of user and assistant
 messages (in Projects sessions: the operator's messages relayed to the session and the replies it
-posts to the project), a marker where private reasoning happened, and the agent's own to-do list (each item's
+posts to the project; the first of them also names a session that has no title), a marker where private reasoning happened, and the agent's own to-do list (each item's
 text clipped short, and its status) as it changes. Never reasoning content, tool inputs beyond
 the short target and the to-do items, or tool outputs.
 
 Transcripts are read incrementally: each Builder remembers its file offset and only parses
-lines appended since the last poll.
+lines appended since the last poll. Looking over the whole history is cached: see "looking at the
+disk" and "history" below.
 """
+import functools
 import glob
 import hashlib
 import html
@@ -17,6 +19,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 
 HOME = os.path.expanduser("~")
@@ -30,6 +33,8 @@ SHELLS = ("Bash", "PowerShell")  # PowerShell: Claude Code's shell tool on Windo
 TURN_END = ("end_turn", "stop_sequence")
 STATUS = {"pending": "p", "in_progress": "a", "completed": "d"}
 PLAN_MAX, PLAN_ITEM = 14, 64
+# a reply's token counts, in the order events carry them (their "tk")
+TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 # Projects sessions: operator messages arrive wrapped in <wake> (direct) or <relay> (picked by the
 # coordinator); only the human-written ones count as prompts
 RELAYED = (re.compile(r'<message\b([^>]*\bfrom="human"[^>]*)>(.*?)</message>', re.S),
@@ -140,6 +145,14 @@ def shell_gist(cmd):
     return " · ".join(pick[:4]) + (" …" if len(pick) > 4 else "") if pick else (str(cmd or "").split() or [""])[0]
 
 
+def project_name(cwd):
+    """The folder a session works in; a Projects checkout named by a UUID goes by its repository."""
+    proj = base(cwd)
+    if UUID.fullmatch(proj or ""):
+        proj = repo_name(cwd) or base(slash(cwd).rstrip("/").rsplit("/", 1)[0]) + "/" + proj[:8]
+    return proj
+
+
 def tool_name(n):
     if n.startswith("mcp__"):
         parts = n.split("__")
@@ -216,12 +229,16 @@ CARD_MARKS = {"\u2713": "d", "\u2714": "d", "\u2731": "a", "\u25cf": "a", "\u25d
 class Builder:
     """Incremental reader of one transcript file (a session's main file or one subagent's)."""
 
-    def __init__(self, path, sa=None, label="", cwd="", tid=0):
+    def __init__(self, path, sa=None, label="", cwd="", tid=0, used=None):
         self.path, self.sa, self.label, self.tid = path, sa, label, tid
+        # replies already counted, shared by the files of one session: id -> (file counted in, tokens)
+        self.used = {} if used is None else used
+        self.owed = [0] * len(TOKENS)  # counted, waiting for the next event to carry them
         self.off, self.ev, self.by_id, self.ctx, self.order = 0, [], {}, 0, []
         self.plan, self.plan_title = [], ""  # the agent's to-do list: [[text, "p"|"a"|"d", task id]]
-        self.meta = {"cwd": cwd, "title": "", "branch": "", "id": "", "card": "", "ask": ""}
+        self.meta = {"cwd": cwd, "title": "", "branch": "", "id": "", "card": "", "ask": "", "first": ""}
         self.relayed = set()  # ids of Projects messages already shown (relays repeat them)
+        self.agents = {}  # subagent id -> the call that spawned it, as that call's result names it
 
     def poll(self):
         try:
@@ -229,7 +246,9 @@ class Builder:
         except OSError:
             return False
         if size < self.off:  # file was rewritten: start over
-            self.__init__(self.path, self.sa, self.label, self.meta["cwd"], self.tid)
+            for k in [k for k, v in self.used.items() if v[0] == self.path]:
+                del self.used[k]
+            self.__init__(self.path, self.sa, self.label, self.meta["cwd"], self.tid, self.used)
         if size == self.off:
             return False
         with open(self.path, "rb") as f:
@@ -253,8 +272,24 @@ class Builder:
         e["i"] = self.tid * THREAD_IDS + j if self.sa is None else 1000000 * (self.sa + 1) + j
         if self.sa is not None:
             e.update(sa=self.sa, sl=self.label)
+        if any(self.owed):
+            e["tk"], self.owed = self.owed, [0] * len(TOKENS)
         self.ev.append(e)
         return e
+
+    def _usage(self, o, msg, u):
+        """Count a reply's tokens once. A transcript has one record per content block, each repeating
+        the reply's usage (a later one may have counted further), and a copy of the reply in another
+        file of the session is not a second reply."""
+        tk = [u[k] if isinstance(u.get(k), int) and u[k] > 0 else 0 for k in TOKENS]
+        if not any(tk):
+            return
+        reply = msg.get("id") or o.get("requestId") or o.get("uuid") or (self.path, len(self.used))
+        where, had = self.used.get(reply) or (self.path, [0] * len(TOKENS))
+        more = [max(0, a - b) for a, b in zip(tk, had)]
+        if where == self.path and any(more):
+            self.used[reply] = (where, [a + b for a, b in zip(had, more)])
+            self.owed = [a + b for a, b in zip(self.owed, more)]
 
     def _record(self, o):
         t, ts = o.get("type"), o.get("timestamp")
@@ -278,6 +313,7 @@ class Builder:
             tot = sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
             if tot:
                 self.ctx = tot + (u.get("output_tokens") or 0)
+            self._usage(o, msg, u)
             for b in c if isinstance(c, list) else []:
                 bt = b.get("type")
                 if bt in ("thinking", "redacted_thinking"):
@@ -304,6 +340,7 @@ class Builder:
         elif t == "user" and isinstance(c, str) and c.startswith(("<wake", "<relay")) and self.sa is None:
             self._relayed(c, ts)
         elif t == "user" and not o.get("isMeta") and not o.get("isCompactSummary"):
+            self._spawned(o.get("toolUseResult"), c)
             if self.sa is not None:
                 if isinstance(c, list):
                     self._results(c, ts)
@@ -316,6 +353,14 @@ class Builder:
                     if b.get("type") == "text":
                         self._prompt(b.get("text"), ts)
 
+    def _spawned(self, result, c):
+        """Note which call a subagent came from (only the two ids are kept). The desktop app drops that
+        link from a subagent's meta file when it stops it to copy the chat."""
+        if isinstance(result, dict) and result.get("agentId") and isinstance(c, list):
+            for b in c:
+                if b.get("type") == "tool_result" and b.get("tool_use_id") in self.order:
+                    self.agents[str(result["agentId"])] = b["tool_use_id"]
+
     def _prompt(self, text, ts):
         """An operator message. Pasted blocks become a marker; system-injected messages are skipped."""
         text = PASTED.sub(" [pasted text] ", str(text or "")).strip()
@@ -324,6 +369,8 @@ class Builder:
         e = self._add({"k": "u", "t": ts, "x": clip(text, 200)})
         if text.startswith("[Request interrupted"):
             e["fin"] = True  # the operator stopped the turn
+        elif text != "[pasted text]":
+            self.meta["first"] = self.meta["first"] or clip(text, 80)
 
     def _relayed(self, text, ts):
         """Operator messages inside a Projects <wake> or <relay>, each shown once."""
@@ -437,9 +484,9 @@ class Builder:
 class Thread:
     """One transcript plus the subagents it spawned. `tid` numbers it within a Projects project."""
 
-    def __init__(self, path, tid=0):
+    def __init__(self, path, tid=0, used=None):
         self.path, self.tid = path, tid
-        self.main = Builder(path, tid=tid)
+        self.main = Builder(path, tid=tid, used=used)
         self.subs = {}  # meta file -> Builder
         self.done = set()  # meta files of subagents known to have finished
 
@@ -452,12 +499,14 @@ class Thread:
                         m = json.load(f)
                 except (ValueError, OSError):
                     continue
-                if m.get("toolUseId") not in self.main.order:
+                call = m.get("toolUseId") or self.main.agents.get(os.path.basename(meta)[6:-len(".meta.json")])
+                if call not in self.main.order:
                     continue
-                k = self.tid * THREAD_LANES + self.main.order.index(m["toolUseId"])
-                label = clip(m.get("description") or m.get("agentType") or "subagent", 60)
+                k = self.tid * THREAD_LANES + self.main.order.index(call)
+                spawn = self.main.by_id.get(call) or {}
+                label = clip(m.get("description") or m.get("agentType") or spawn.get("tg") or "subagent", 60)
                 self.subs[meta] = Builder(meta[: -len(".meta.json")] + ".jsonl", sa=k, label=label, cwd=self.main.meta["cwd"],
-                                          tid=self.tid)
+                                          tid=self.tid, used=self.main.used)
             changed = self.subs[meta].poll() or changed
         return changed
 
@@ -469,12 +518,9 @@ class Thread:
 
     def info(self):
         m = self.main.meta
-        proj = base(m["cwd"])
-        if UUID.fullmatch(proj or ""):
-            proj = repo_name(m["cwd"]) or base(slash(m["cwd"]).rstrip("/").rsplit("/", 1)[0]) + "/" + proj[:8]
-        title = m["title"] or m["card"] or m["ask"] or "untitled session"
-        return {"id": os.path.basename(self.path)[:-6], "title": title,
-                "project": proj, "branch": m["branch"], "projects": bool(m.get("projects"))}
+        ident = os.path.basename(self.path)[:-6]
+        return {"id": ident, "title": session_title(m, desktop_sessions().get(ident)),
+                "project": project_name(m["cwd"]), "branch": m["branch"], "projects": bool(m.get("projects"))}
 
     def state(self):
         """'ask' while a question or plan waits on the operator, 'wait' once a turn has ended, else 'work'."""
@@ -531,29 +577,45 @@ class Thread:
         return info
 
 
+def _locked(fn):
+    @functools.wraps(fn)
+    def run(self, *a, **kw):
+        with self.lock:
+            return fn(self, *a, **kw)
+    return run
+
+
 class Session:
     """What the page shows as one session: a transcript with its subagents, or, for a Projects project,
     all of its threads (each one a transcript of its own in the project's folder) merged into one trace.
-    `path` is the transcript, or the folder for a project (see sessions())."""
+    `path` is the transcript, or the folder for a project (see sessions()).
+
+    The server's watcher and request threads share sessions, so every method takes the session's
+    lock: two polls at once would read the same lines twice, and a poll can add a subagent while
+    another thread walks them."""
 
     def __init__(self, path):
         self.path = path
+        self.lock = threading.RLock()
         self.group = os.path.isdir(path)
         self.threads = {}  # transcript -> Thread, numbered in the order they started
+        self.used = {}  # the replies whose tokens are counted: see Builder._usage
         if not self.group:
-            self.threads[path] = Thread(path)
+            self.threads[path] = Thread(path, used=self.used)
 
+    @_locked
     def poll(self):
         if self.group:
             for p in project_threads(self.path):
                 if p not in self.threads:
-                    self.threads[p] = Thread(p, tid=len(self.threads))
+                    self.threads[p] = Thread(p, tid=len(self.threads), used=self.used)
         changed = False
         for t in list(self.threads.values()):
             changed = t.poll() or changed
         return changed
 
     @property
+    @_locked
     def lead(self):
         """The thread that moved last: its title and context speak for the project."""
         ts = list(self.threads.values())
@@ -566,26 +628,25 @@ class Session:
         return self.lead.main
 
     @property
+    @_locked
     def subs(self):
         return {k: b for t in self.threads.values() for k, b in t.subs.items()}
 
+    @_locked
     def events(self):
+        """Copies: a later poll adds results to the originals while a caller is still writing these out."""
         if not self.group:
-            return [e for t in self.threads.values() for e in t.events()]
-        out = []
-        for t in self.threads.values():
-            for e in t.events():
-                e["th"] = t.tid
-                out.append(e)
-        return out
+            return [dict(e) for t in self.threads.values() for e in t.events()]
+        return [dict(e, th=t.tid) for t in self.threads.values() for e in t.events()]
 
+    @_locked
     def thread_cards(self):
         """One card per thread of a project: what it is called, where it stands, what it is on."""
         app, now, out = desktop_sessions(), time.time(), []
         for t in self.threads.values():
             rec = app.get(sid(t.path)) or {}
             m = t.main.meta
-            title = rec.get("title") or m["title"] or m["card"] or m["ask"] or "thread " + sid(t.path)[:8]
+            title = thread_title(m, rec, sid(t.path))
             at = activity(t.path)
             state, note = t.state(), ""
             if state == "work" and now - at > STALE:
@@ -608,6 +669,7 @@ class Session:
                         "calls": sum(1 for b in [t.main, *t.subs.values()] for e in b.ev if e["k"] == "tc")})
         return out
 
+    @_locked
     def info(self):
         info = self.lead.info()
         info["id"] = sid(self.path)
@@ -618,6 +680,7 @@ class Session:
                         title=next((c["title"] for c in cards if c["n"] == lead), info["title"]))
         return info
 
+    @_locked
     def state(self):
         """A project waits on you if any thread does, else works if any thread works."""
         if not self.group:
@@ -625,9 +688,11 @@ class Session:
         states = [c["state"] for c in self.thread_cards()]
         return "ask" if "ask" in states else "work" if "work" in states else "wait"
 
+    @_locked
     def lanes_running(self, stale=600):
         return any(t.lanes_running(stale) for t in self.threads.values())
 
+    @_locked
     def summary(self):
         if not self.group:
             return self.lead.summary()
@@ -649,10 +714,73 @@ class Session:
         return info
 
 
+# ---------- looking at the disk ----------
+# The server looks over every transcript and desktop app record there has ever been, every second. So
+# that this costs little as history grows: a folder is listed again only when it changes (a file added,
+# removed or renamed), and a file nobody has written to for QUIET seconds is stat'ed only now and then.
+# Either way a change shows within RECHECK seconds. Threads share these dicts: entries are only ever
+# replaced whole.
+RECHECK = 5.0  # seconds
+QUIET = 3 * 3600.0
+SETTLE = 2.0  # a folder changed this shortly before being listed may change again with the same mtime
+_DIRS = {}  # (folder, suffix) -> (when listed, the folder's mtime then, {name without suffix: path})
+_FILES = {}  # path -> (look again at, mtime, size, newest subagent mtime)
+
+
+def _entries(folder, suffix, now):
+    """{name without the suffix: path} for what is in a folder, hidden names left out."""
+    try:
+        mtime = os.stat(folder).st_mtime
+        got = _DIRS.get((folder, suffix))
+        if got and got[1] == mtime and got[0] - mtime > SETTLE and 0 <= now - got[0] < RECHECK:
+            return got[2]
+        names = os.listdir(folder)
+    except OSError:
+        _DIRS.pop((folder, suffix), None)
+        return {}
+    found = {n[:len(n) - len(suffix)]: os.path.join(folder, n)
+             for n in names if n.endswith(suffix) and not n.startswith(".")}
+    _DIRS[folder, suffix] = (now, mtime, found)
+    return found
+
+
+def _subagents_mtime(path):
+    """When a transcript's subagents last wrote."""
+    folder, best = path[:-6] + "/subagents", 0.0
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return best
+    for n in names:
+        if n.startswith("agent-") and n.endswith(".jsonl"):
+            best = max(best, _mtime(os.path.join(folder, n)))
+    return best
+
+
+def _look(path, now, subagents=True):
+    """(mtime, size, newest subagent mtime) of a file, cached while it stays quiet."""
+    got = _FILES.get(path)
+    if got and now < got[0] <= now + RECHECK:
+        return got[1:]
+    try:
+        st = os.stat(path)
+        mtime, size = st.st_mtime, st.st_size
+    except OSError:
+        mtime, size = 0.0, 0
+    subs = _subagents_mtime(path) if subagents else 0.0
+    due = 0.0
+    if now - max(mtime, subs) > QUIET:  # spread over time, so they do not all fall due at once
+        due = now + RECHECK * (0.6 + 0.4 * (hash(path) % 997) / 997)
+    _FILES[path] = (due, mtime, size, subs)
+    return mtime, size, subs
+
+
 # ---------- what the desktop app knows about a session ----------
 STALE = 600.0  # a thread that has not written for this long is not working
 PLACEHOLDER_TITLES = {"Local session (from a project)"}
+APP_TTL = 2.0  # seconds one reading of all the records serves everyone who asks
 _APP = {}  # record file -> (mtime, session id, record)
+_INDEX = ("", 0.0, {}, {})  # (desktop dir, when read, by current id, moved chats)
 
 
 def desktop_dir():
@@ -668,35 +796,50 @@ def desktop_dir():
     return os.path.join(base_dir, "Claude", "claude-code-sessions")
 
 
-def _app_records():
+def _app_records(root, now):
     """(current session id, title and status, {earlier session id: when the app left it}) for every
     desktop app record. Only these fields are read out of the records, which hold much else."""
-    for f in glob.glob(os.path.join(glob.escape(desktop_dir()), "*", "*", "local_*.json")):
-        try:
-            mtime = os.path.getmtime(f)
-            got = _APP.get(f)
-            if not got or got[0] != mtime:
-                with open(f, encoding="utf-8") as fh:
-                    d = json.load(fh)
-                summ = d.get("postTurnSummary") or {}
-                title = str(d.get("title") or "")
-                left = d.get("priorCliSessionLeftAt") or {}
-                got = _APP[f] = (mtime, str(d.get("cliSessionId") or ""), {
-                    "title": "" if title in PLACEHOLDER_TITLES else clip(title, 70),
-                    "category": str(summ.get("status_category") or ""),
-                    "detail": clip(summ.get("status_detail") or "", 110),
-                    "need": clip(summ.get("needs_action") or "", 110),
-                    "archived": bool(d.get("isArchived")),
-                }, {str(k): float(left.get(k) or 0) / 1000 for k in d.get("priorCliSessionIds") or []})
-        except (OSError, ValueError, AttributeError, TypeError):
-            continue
-        if got[1]:
-            yield got[1], got[2], got[3]
+    for account in _entries(root, "", now).values():
+        for org in _entries(account, "", now).values():
+            for name, f in _entries(org, ".json", now).items():
+                if not name.startswith("local_"):
+                    continue
+                try:
+                    mtime = _look(f, now, subagents=False)[0]
+                    got = _APP.get(f)
+                    if not got or got[0] != mtime:
+                        with open(f, encoding="utf-8") as fh:
+                            d = json.load(fh)
+                        summ = d.get("postTurnSummary") or {}
+                        title = str(d.get("title") or "")
+                        left = d.get("priorCliSessionLeftAt") or {}
+                        got = _APP[f] = (mtime, str(d.get("cliSessionId") or ""), {
+                            "title": "" if title in PLACEHOLDER_TITLES else clip(title, 70),
+                            "category": str(summ.get("status_category") or ""),
+                            "detail": clip(summ.get("status_detail") or "", 110),
+                            "need": clip(summ.get("needs_action") or "", 110),
+                            "archived": bool(d.get("isArchived")),
+                        }, {str(k): float(left.get(k) or 0) / 1000 for k in d.get("priorCliSessionIds") or []})
+                except (OSError, ValueError, AttributeError, TypeError):
+                    continue
+                if got[1]:
+                    yield got[1], got[2], got[3]
+
+
+def _app_index():
+    global _INDEX
+    root, now, got = desktop_dir(), time.time(), _INDEX
+    if got[0] != root or not 0 <= now - got[1] < APP_TTL:
+        records = list(_app_records(root, now))
+        current = {cur: info for cur, info, _ in records}
+        moved = {old: (cur, at) for cur, _, left in records for old, at in left.items() if old not in current}
+        got = _INDEX = (root, now, current, moved)
+    return got[2], got[3]
 
 
 def desktop_sessions():
     """{session id: its title and the app's one-line status}. Empty without the desktop app."""
-    return {cur: info for cur, info, _ in _app_records()}
+    return _app_index()[0]
 
 
 LEFT_GRACE = 60  # seconds an old transcript may still be written to after the app has left it
@@ -705,17 +848,20 @@ LEFT_GRACE = 60  # seconds an old transcript may still be written to after the a
 def moved_chats():
     """{old session id: (the id the chat has now, when it moved)}. Rewinding a chat in the desktop app
     copies it into a new transcript and leaves the old one stopped where it was."""
-    records = list(_app_records())
-    current = {cur for cur, _, _ in records}
-    return {old: (cur, at) for cur, _, left in records for old, at in left.items() if old not in current}
+    return _app_index()[1]
 
 
-def left_behind(paths):
-    """The transcripts among `paths` that are only such an old copy of another one there. One written
-    to again later (resumed in a terminal) is a session of its own and is not listed."""
-    by = {os.path.basename(p)[:-6]: p for p in paths}
-    return {by[old] for old, (new, at) in moved_chats().items()
-            if old in by and new in by and _mtime(by[old]) <= at + LEFT_GRACE}
+def _left(path, session_id, moved, exists):
+    """True for a transcript that is only such an old copy. One written to again later (resumed in a
+    terminal) is a session of its own."""
+    new = moved.get(session_id)
+    return bool(new) and exists(new[0]) and _mtime(path) <= new[1] + LEFT_GRACE
+
+
+def left_behind(by_id):
+    """The old copies among {session id: transcript}; they are not listed."""
+    moved = moved_chats()
+    return {by_id[old] for old in moved if old in by_id and _left(by_id[old], old, moved, by_id.__contains__)}
 
 
 def _mtime(path):
@@ -754,13 +900,7 @@ def activity(path):
     any of its threads)."""
     if os.path.isdir(path):
         return max((activity(p) for p in project_threads(path)), default=0.0)
-    best = 0.0
-    for f in [path] + glob.glob(path[:-6] + "/subagents/agent-*.jsonl"):
-        try:
-            best = max(best, os.path.getmtime(f))
-        except OSError:
-            pass
-    return best
+    return max(_mtime(path), _subagents_mtime(path))
 
 
 _THREADS = {}  # transcript -> (bytes read, is a Projects thread, first timestamp)
@@ -769,14 +909,13 @@ THREAD_IDS, THREAD_LANES = 10 ** 9, 1000
 PROJECT_THREADS = 12  # the most recent threads of a project that are shown together
 
 
-def thread_info(path):
+def thread_info(path, now=None):
     """(is it a Projects thread, when it started), from the start of the file; cached."""
-    try:
-        size = os.path.getsize(path)
-    except OSError:
-        return False, ""
     got = _THREADS.get(path)
-    if got and (got[1] or got[0] >= HEAD or got[0] == size):
+    if got and (got[1] or got[0] >= HEAD):
+        return got[1], got[2]
+    size = _look(path, now or time.time())[1]
+    if got and got[0] == size:
         return got[1], got[2]
     try:
         with open(path, "rb") as f:
@@ -790,51 +929,222 @@ def thread_info(path):
 
 def project_threads(folder):
     """The Projects threads in one transcript folder, oldest first (at most PROJECT_THREADS)."""
-    found, paths = [], glob.glob(os.path.join(folder, "*.jsonl"))
-    old = left_behind(paths)
-    for p in paths:
-        marked, start = thread_info(p)
+    now = time.time()
+    files = _entries(folder, ".jsonl", now)
+    old = left_behind(files)
+    found = []
+    for p in files.values():
+        marked, start = thread_info(p, now)
         if marked and p not in old:
             found.append((start, p))
     found.sort()
     return [p for _, p in found[-PROJECT_THREADS:]]
 
 
+def _project_id(folder):
+    name = os.path.basename(folder.rstrip("/\\"))
+    m = re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", name)
+    return m.group(0) if m else "project-" + hashlib.sha1(name.encode()).hexdigest()[:12]
+
+
 def sid(path):
     """A session's id: the transcript's name, or for a project folder the project's own id."""
-    if os.path.isdir(path):
-        name = os.path.basename(path.rstrip("/\\"))
-        m = re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", name)
-        return m.group(0) if m else "project-" + hashlib.sha1(name.encode()).hexdigest()[:12]
-    return os.path.basename(path)[:-6]
+    return _project_id(path) if os.path.isdir(path) else os.path.basename(path)[:-6]
+
+
+def _tree(root, now):
+    """[(project folder, {session id: transcript})] for everything under the root."""
+    return [(f, _entries(f, ".jsonl", now)) for f in _entries(root or projects_root(), "", now).values()]
+
+
+def _survey(root, now):
+    """(plain transcripts, {project folder: [(start, Projects thread)]})."""
+    tree = _tree(root, now)
+    by_id = {}
+    for _, files in tree:
+        by_id.update(files)
+    old = left_behind(by_id)
+    plain, projects = [], {}
+    for folder, files in tree:
+        for p in files.values():
+            if p in old:
+                continue
+            marked, start = thread_info(p, now)
+            if marked:
+                projects.setdefault(folder, []).append((start, p))
+            else:
+                plain.append(p)
+    return plain, projects
 
 
 def sessions(root=None):
     """Everything to show as one session each: plain transcripts, and one folder per Projects project
     standing for all of that project's threads."""
-    out, folders = [], set()
-    paths = glob.glob(os.path.join(root or projects_root(), "*", "*.jsonl"))
-    old = left_behind(paths)
-    for p in paths:
-        if p in old:
-            continue
-        if thread_info(p)[0]:
-            folders.add(os.path.dirname(p))
-        else:
-            out.append(p)
-    return out + sorted(folders)
+    plain, projects = _survey(root, time.time())
+    return plain + sorted(projects)
+
+
+def scan(root=None):
+    """{session: when it last changed} for everything sessions() lists: activity() for all of them at
+    once, from the cache, for the server's every-second look. May be RECHECK seconds behind for a
+    session that had been quiet for hours."""
+    now = time.time()
+    plain, projects = _survey(root, now)
+
+    def last(p):
+        mtime, _, subs = _look(p, now)
+        return max(mtime, subs)
+
+    out = {p: last(p) for p in plain}
+    for folder in sorted(projects):
+        out[folder] = max(last(p) for _, p in sorted(projects[folder])[-PROJECT_THREADS:])
+    return out
 
 
 def find(session_id, root=None):
     """The path (transcript or project folder) for a session id, including the id of any one thread.
-    The id of an old copy left by a rewind finds the chat where it is now."""
-    units = sessions(root)
-    moved = moved_chats().get(session_id)
-    for want in [session_id] + ([moved[0]] if moved else []):
-        for p in units:
-            if sid(p) == want:
+    The id of an old copy left by a rewind finds the chat where it is now. Looks the id up by name,
+    without going through every transcript."""
+    now = time.time()
+    tree = sorted(_tree(root, now), key=lambda r: r[0])
+    moved = moved_chats()
+    exists = lambda i: any(i in files for _, files in tree)
+    after = moved.get(session_id)
+    for want in [session_id] + ([after[0]] if after else []):
+        for _, files in tree:  # a plain session
+            p = files.get(want)
+            if p and not thread_info(p, now)[0] and not _left(p, want, moved, exists):
                 return p
-        for p in units:
-            if os.path.isdir(p) and any(sid(t) == want for t in project_threads(p)):
-                return p
+        for folder, files in tree:  # a project, by its own id
+            if _project_id(folder) == want and any(
+                    thread_info(p, now)[0] and not _left(p, i, moved, exists) for i, p in files.items()):
+                return folder
+        for folder, files in tree:  # one of a project's threads
+            if want in files and any(sid(t) == want for t in project_threads(folder)):
+                return folder
     return None
+
+
+# ---------- history: every session there has been, by title ----------
+# A transcript's name and folder are at its two ends (the first prompt near the start; the title, which
+# Claude Code writes again as the session goes on, near the end), so only those are read, once, and
+# again only when the file changes. A look at a long history for the first time is spread over several
+# requests: each reads for INDEX_BUDGET seconds, newest first, and says how many are left.
+TAIL = 64 * 1024
+INDEX_BUDGET = 1.0  # seconds
+HISTORY_MAX = 1000  # rows in one answer
+_NAMES = {}  # transcript -> (size, mtime, what the parser found out about it)
+_NAMES_LOCK = threading.Lock()  # request threads share it
+
+
+def session_title(meta, rec=None):
+    """What a session is called: its own title, else the desktop app's, else what it was asked."""
+    return (meta["title"] or (rec or {}).get("title") or meta["card"] or meta["ask"] or meta["first"]
+            or "untitled session")
+
+
+def thread_title(meta, rec, ident):
+    """The same for one thread of a project, where the desktop app's title comes first."""
+    return rec.get("title") or meta["title"] or meta["card"] or meta["ask"] or meta["first"] or "thread " + ident[:8]
+
+
+def _record_line(b, line, only=None):
+    try:
+        o = json.loads(line)
+        if only is None or o.get("type") in only:
+            b._record(o)
+    except (ValueError, AttributeError, TypeError):
+        pass
+
+
+def _peek(path, known):
+    """A transcript's folder and the names it could go by, through the same parser (and so the same
+    clipping) as the trace. The events it makes on the way are thrown away."""
+    b = Builder(path)
+    if known:
+        b.meta.update(known)
+    with open(path, "rb") as f:
+        read = 0
+        while read < HEAD and not (b.meta["cwd"] and (b.meta["first"] or b.meta["ask"])):
+            line = f.readline(16 * HEAD)  # a prompt with a pasted picture is one very long line
+            if not line:
+                break
+            read += len(line)
+            _record_line(b, line)
+        size = f.seek(0, os.SEEK_END)
+        f.seek(max(0, size - TAIL))
+        tail = f.read(TAIL).split(b"\n")
+    for line in tail[1 if size > TAIL else 0:]:  # the first piece of a cut tail is half a line
+        if b"custom-title" in line or b"update_progress_checklist" in line or b"send_message" in line:
+            _record_line(b, line, only=("custom-title", "assistant"))
+    return b.meta
+
+
+def _names(path, now, stop):
+    """_peek, cached. None for a file not read yet when there is no time left to."""
+    mtime, size, _ = _look(path, now)
+    got = _NAMES.get(path)
+    if got and got[:2] == (size, mtime):
+        return got[2]
+    if stop is not None and time.monotonic() > stop:
+        return got[2] if got else None  # an out of date name beats none
+    try:
+        meta = _peek(path, got[2] if got and size >= got[0] else None)
+    except OSError:  # unreadable: it goes without a name, and is tried again next time
+        return got[2] if got else Builder(path).meta
+    _NAMES[path] = (size, mtime, meta)
+    return meta
+
+
+def history(query="", limit=50, root=None, budget=None):
+    """Past and present sessions, newest first: {"rows": [{id, title, project, active, threads}],
+    "total": sessions there are, "matched": how many fit the query, "pending": not read yet}.
+    Every word of the query must appear in the titles, project or date, or begin an id (six characters or
+    more: "dec" or "add" must not match inside random ids)."""
+    now = time.time()
+    units = sorted(scan(root).items(), key=lambda r: (-r[1], r[0]))
+    words = str(query).lower().split()[:8]
+    limit = max(1, min(limit, HISTORY_MAX))
+    app = desktop_sessions()
+    rows, matched, pending, seen = [], 0, 0, set()
+    with _NAMES_LOCK:
+        stop = time.monotonic() + (INDEX_BUDGET if budget is None else budget)
+        fresh = 0  # files read for the first time here: at least one, so that every request gets further
+        for path, active in units:
+            group = not path.endswith(".jsonl")  # a project's folder (without a stat for each of thousands)
+            files = project_threads(path) if group else [path]
+            seen.update(files)
+            found = []
+            for p in files:
+                new = p not in _NAMES
+                meta = _names(p, now, stop if fresh or not new else None)
+                if meta is not None:
+                    fresh += new
+                    found.append((p, meta))
+            if not files:
+                continue
+            if len(found) < len(files):
+                pending += 1
+                continue
+            ident = _project_id(path) if group else os.path.basename(path)[:-6]
+            if group:
+                lead, meta = max(found, key=lambda r: max(_look(r[0], now)[::2]))  # the one that moved last
+                titles = [thread_title(m, app.get(sid(p)) or {}, sid(p)) for p, m in found]
+                title = thread_title(meta, app.get(sid(lead)) or {}, sid(lead))
+            else:
+                meta = found[0][1]
+                title = session_title(meta, app.get(ident))
+                titles = [title]
+            project = project_name(meta["cwd"]) or base(path if group else os.path.dirname(path))
+            if words:
+                hay = " ".join(titles + [project, time.strftime("%Y-%m-%d %b %B", time.localtime(active))]).lower()
+                ids = [ident] + ([os.path.basename(p)[:-6] for p in files] if group else [])
+                if not all(w in hay or (len(w) >= 6 and any(i.lower().startswith(w) for i in ids)) for w in words):
+                    continue
+            if len(rows) < limit:
+                rows.append({"id": ident, "title": clip(title, 80), "project": clip(project, 40), "active": active,
+                             "threads": len(files) if group else 0})
+            matched += 1
+        for p in [p for p in _NAMES if p not in seen]:
+            del _NAMES[p]
+    return {"rows": rows, "total": len(units), "matched": matched, "pending": pending}

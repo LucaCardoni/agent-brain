@@ -144,7 +144,8 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 #ctl button:hover{color:var(--tx);border-color:var(--dim)}
 #ctl button.on{color:var(--au);border-color:var(--au)}
 #prompt{position:relative}
-#sets{position:absolute;right:18px;bottom:calc(100% + 6px);width:290px;background:#0c0a08f5;border:1px solid var(--ln2);box-shadow:0 14px 40px #000c;padding:10px 14px 12px;z-index:45;font-size:10.5px}
+#sets{position:absolute;right:18px;bottom:calc(100% + 6px);width:290px;background:#0c0a08f5;border:1px solid var(--ln2);box-shadow:0 14px 40px #000c;padding:10px 14px 12px;z-index:45;font-size:10.5px;
+  max-height:calc(clamp(380px,60vh,660px) + 60px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--ln2) transparent}
 #sets[hidden]{display:none}
 #sets .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--au)}
 #sets .sh button{color:var(--dim);font-size:13px}#sets .sh button:hover{color:var(--tx)}
@@ -154,6 +155,8 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 #sets input[type=range]{width:100%;accent-color:var(--au);margin-top:3px}
 #sets label.ck{display:flex;gap:8px;align-items:center}#sets input[type=checkbox]{accent-color:var(--au)}
 #sets select{width:100%;margin-top:3px;padding:3px 4px;border:1px solid var(--ln2);background:#070605}
+#ntn{color:var(--dim);font-size:9.5px;line-height:1.5}#ntn[hidden],#sets #ntl[hidden]{display:none}
+#ntn button{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--au);border:1px solid var(--ln2);padding:2px 7px;margin-left:4px}
 #phone{color:var(--mid);line-height:1.5}#phone .u{display:flex;gap:6px;align-items:center;margin:4px 0 8px}
 #phone .u a{flex:1;min-width:0;color:var(--au);overflow-wrap:anywhere;user-select:all;text-decoration:none}
 #phone .u button{flex:0 0 auto;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);border:1px solid var(--ln2);padding:2px 7px}#phone .u button:hover{color:var(--tx)}
@@ -243,7 +246,7 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 @media (max-width:560px){#prompt{flex-wrap:wrap;row-gap:8px}#prompt .p2{flex:1 1 60%}#st{order:3}
   #ctl{order:4;flex:1 1 100%;flex-wrap:wrap}#ctl button{flex:1 1 auto}#top h1 em{display:none}
   #alert{max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis;letter-spacing:.14em}
-  #sets{left:12px;right:12px;width:auto}#obj .oh{flex-wrap:wrap;row-gap:4px}#obj .oh #otitle{order:3;flex:1 1 100%;overflow:hidden;text-overflow:ellipsis}}
+  #sets{left:12px;right:12px;width:auto;max-height:calc(58vh + 60px)}#obj .oh{flex-wrap:wrap;row-gap:4px}#obj .oh #otitle{order:3;flex:1 1 100%;overflow:hidden;text-overflow:ellipsis}}
 @media (pointer:coarse){#ctl button{min-height:36px;min-width:40px;font-size:10.5px}.tab,.chip{padding-top:9px;padding-bottom:10px}
   .tab .x{opacity:.6;width:22px;height:22px;line-height:21px;top:2px}.fr .fo{padding-top:9px;padding-bottom:9px}.fr .tg{padding:7px 11px}
   #sets label{margin:10px 0}#sets input[type=range]{height:26px}#sets select{padding:7px 6px}#sets .sh button{font-size:18px;padding:0 6px}}
@@ -268,6 +271,43 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 @media (pointer:coarse){#stage.v3 #tch{display:flex}#tl{height:30px;touch-action:none}
   #hint3{display:block!important;left:18px;right:64px;top:46px;bottom:auto;white-space:normal;text-align:left;transition:opacity .8s}#hint3.gone{opacity:0}
   #stage:not(.v3) #hint3{display:none!important}}
+/* token history: the context size on the timeline's own time axis, and what the session has used */
+#tok{position:relative;border-bottom:1px solid var(--ln);padding:10px 18px 12px;background:linear-gradient(180deg,#0b0907,transparent 60%)}
+#tok[hidden]{display:none}
+#tok .oh{display:flex;gap:16px;align-items:baseline;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;margin-bottom:8px}
+#tok .oh>span:first-child{font-weight:600}#tok .oh b{color:var(--au);font-weight:400;margin-right:6px;opacity:.7}
+#tok .oh>span:first-child:before{content:"";display:inline-block;width:5px;height:5px;background:var(--au);box-shadow:0 0 6px var(--au);margin-right:8px;vertical-align:1px}
+#toknote{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}#tokpeak{color:var(--mid)}
+.tokb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:18px;align-items:start}
+.tokw{min-width:0;position:relative}
+#tokc{display:block;width:100%;height:104px;cursor:crosshair;touch-action:pan-y}
+#toksum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px}
+#toksum dt{color:var(--dim);font-size:9px;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#toksum dd{font-size:17px;font-weight:600;line-height:1.3;white-space:nowrap}#toksum .sum dd{color:var(--au);text-shadow:0 0 14px #f0b44a44}
+#toktip{position:absolute;z-index:3;top:0;pointer-events:none;background:#0a0806f2;border:1px solid var(--ln2);border-left:2px solid var(--au);padding:4px 8px;font-size:10px;white-space:nowrap;display:none}
+#toktip i,#tokleg i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px}
+#tokleg{display:flex;flex-wrap:wrap;gap:3px 16px;margin-top:6px;font-size:9.5px;color:var(--mid)}#tokleg:empty{display:none}
+#tokleg span{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:760px){.tokb{grid-template-columns:minmax(0,1fr);gap:10px}#tok .oh{flex-wrap:wrap;row-gap:4px}#toknote{order:3;flex:1 1 100%;white-space:normal}#tokpeak{margin-left:auto}#toksum dd{font-size:15px}}
+/* history: a search over every session, and the strip that says you are in an old one */
+#fhist{border-right:0;border-left:1px solid var(--ln);padding-left:14px;padding-right:18px;opacity:.7}
+#past{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 18px;border-bottom:1px solid var(--au);background:#1a130b;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mid)}
+#past[hidden]{display:none}
+#past span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#past button{flex:0 0 auto;font-size:10px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#0a0806;background:var(--au);padding:4px 12px}
+#arch{position:fixed;inset:0;z-index:48;display:flex;justify-content:center;align-items:flex-start;padding:7vh 12px 36px;background:#040302d9}
+#arch[hidden]{display:none}
+#arch .ab{width:min(700px,100%);max-height:100%;display:flex;flex-direction:column;background:#0c0a08;border:1px solid var(--ln2);box-shadow:0 14px 40px #000c}
+#arch .sh{display:flex;justify-content:space-between;align-items:center;padding:10px 14px 8px;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--au)}
+#arch .sh button{color:var(--dim);font-size:15px;padding:0 4px}#arch .sh button:hover{color:var(--tx)}
+#archq{margin:0 14px;padding:7px 9px;font:inherit;font-size:12px;color:var(--tx);background:#070605;border:1px solid var(--ln2);border-radius:0;outline:none}#archq:focus{border-color:var(--au)}
+#archn{padding:7px 14px 6px;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--ln)}
+#archl{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:var(--ln2) transparent;overscroll-behavior:contain}
+#archl .fr{border-bottom:1px solid var(--ln)}#archl .fo{padding:7px 14px}#archl .fo:focus-visible{outline:1px solid var(--au);outline-offset:-1px}
+#archl .more{display:block;width:100%;padding:10px;color:var(--au);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase}
+#fmenu .all{display:block;width:100%;text-align:left;padding:8px 14px;color:var(--au);border-top:1px solid var(--ln);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase}
+@media (max-width:560px){#fauto{max-width:104px;padding-left:12px;padding-right:8px}#fmore,#fhist{padding-left:9px;padding-right:9px}#past{padding-left:12px;padding-right:12px}#past span{white-space:normal}#arch{padding:0}#arch .ab{height:100%;border:0}#tok{padding-left:12px;padding-right:12px}}
+@media (pointer:coarse){#archq{font-size:16px}#archl .fo{padding-top:11px;padding-bottom:11px}#arch .sh button{font-size:22px;padding:0 8px}#past button{padding:9px 14px}#fmenu .all{padding-top:12px;padding-bottom:12px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -291,8 +331,10 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 </header>
 <nav id="tabs" aria-label="Sessions"><button class="chip" id="fauto" data-id="" title="Follow whichever session is most recently active"><span class="a">auto</span><span class="b" id="fautob">—</span></button>
   <div id="tabl"></div><button class="chip" id="fmore" aria-expanded="false" aria-controls="fmenu" title="Every session, including hidden and older ones"><span class="a">sessions</span><span class="b" id="fmoreb">all ▾</span></button>
+  <button class="chip" id="fhist" hidden aria-haspopup="dialog" title="Find and replay any older session"><span class="a">history</span><span class="b">find ⌕</span></button>
   <div id="fmenu" hidden></div></nav>
 <nav id="thr" aria-label="Project threads" hidden></nav>
+<div id="past" hidden role="status"><span id="pastt"></span><button id="pastb" title="Follow the most recently active session again">◂ back to live</button></div>
 <main id="stage">
   <canvas id="cv" aria-label="Trace of tool calls: inputs on the left, steps on the center spine, outputs on the right"></canvas>
   <div id="vig"></div><div id="grain"></div>
@@ -318,6 +360,9 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
     <div class="g">session tabs</div>
     <label>show sessions active in the last<select data-k="quiet"><option value="900">15 minutes</option><option value="3600">hour</option><option value="10800">3 hours</option></select></label>
     <label>order<select data-k="order"><option value="recent">most recently active first</option><option value="need">waiting on you first</option></select></label>
+    <div id="ntg" hidden><div class="g">notifications</div>
+      <label id="ntl">notify me when a session<select data-k="notify"><option value="off">never (off)</option><option value="ask">asks me something</option><option value="turn">asks, or it is my turn</option></select></label>
+      <div id="ntn" hidden></div></div>
     <div id="phg" hidden><div class="g">open on a phone or tablet</div><div id="phone"></div></div>
     <div class="ft"><button id="setr">reset to defaults</button></div>
   </div></div>
@@ -325,11 +370,23 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
   <div class="oh"><span><b>10</b>mission objectives</span><span id="otitle"></span><span id="ostat"></span></div>
   <div id="otrack"></div>
 </section>
+<section id="tok" hidden aria-label="Token history">
+  <div class="oh"><span><b>11</b>token history</span><span id="toknote"></span><span id="tokpeak"></span></div>
+  <div class="tokb"><div class="tokw"><canvas id="tokc" role="img" aria-label="Context size over the session"></canvas><div id="toktip"></div></div>
+    <dl id="toksum"></dl></div>
+  <div id="tokleg"></div>
+</section>
 <section id="vault" hidden aria-label="Obsidian notes related to this session">
   <canvas id="vc"></canvas>
   <div class="vh"><span><b>09</b>vault memory</span><span id="vmeta"></span></div>
   <div id="vfoot"></div><div id="vcard"></div>
 </section>
+<div id="arch" hidden><div class="ab" role="dialog" aria-modal="true" aria-label="Session history">
+  <div class="sh"><span>session history</span><button id="archx" title="Close (Esc)" aria-label="Close">×</button></div>
+  <input id="archq" type="search" placeholder="search by title, project or date" aria-label="Search sessions" autocomplete="off" spellcheck="false">
+  <div id="archn" role="status"></div>
+  <div id="archl"></div>
+</div></div>
 <footer id="tick" aria-label="Comms log"><span class="tkl"><i></i>comms</span><div id="tkv"><div id="tkr"></div></div><span id="tkc">rx 0</span></footer>
 <section id="grid">
   <div class="p"><h3><span><b>01</b>session chat</span><span id="h1"></span></h3><div id="p1"></div></div>
@@ -351,7 +408,7 @@ const MONO=getComputedStyle(document.documentElement).getPropertyValue("--mono")
 const COL={read:"#c98a5a",write:"#f0b44a",shell:"#e9d9bd",agent:"#e07a5f",browser:"#b39b78",plan:"#6b5c4c",ask:"#ffffff",u:"#eee2cd",th:"#6f5d4a",say:"#d8b98c",err:"#ff5a4a"};
 const CATS=["read","write","shell","agent","browser","plan","ask"];
 // ---------- settings (kept per browser) ----------
-const SET_DEF={hist:60,gap:34,fog:1,lanes:true,quiet:10800,order:"recent"};
+const SET_DEF={hist:60,gap:34,fog:1,lanes:true,quiet:10800,order:"recent",notify:"off"};
 let SET=(()=>{try{const v=JSON.parse(localStorage.getItem("ab-settings")||"{}");return{...SET_DEF,...(v&&typeof v==="object"?v:{})}}catch(_){return{...SET_DEF}}})();
 function setSave(){try{localStorage.setItem("ab-settings",JSON.stringify(SET))}catch(_){}}
 const col=e=>e.k==="tc"?(e.ok===false?COL.err:COL[e.cat]||COL.read):COL[e.k]||COL.say;
@@ -363,7 +420,7 @@ const secs=ms=>isNaN(ms)?"":ms<10000?(ms/1000).toFixed(1)+"s":ms<60000?Math.roun
 const clip=(s,n)=>s.length>n?s.slice(0,Math.max(1,n-1))+"…":s;
 const isHB=e=>e.k==="tc"&&e.tool==="SubagentHandback";
 const ago=ms=>{ms=Math.max(0,ms);const two=v=>String(Math.floor(v)).padStart(2,"0");
-  return ms<60000?Math.floor(ms/1000)+"s":ms<3600000?Math.floor(ms/60000)+"m"+two(ms%60000/1000):Math.floor(ms/3600000)+"h"+two(ms%3600000/60000)};
+  return ms>=172800000?Math.floor(ms/86400000)+"d":ms<60000?Math.floor(ms/1000)+"s":ms<3600000?Math.floor(ms/60000)+"m"+two(ms%60000/1000):Math.floor(ms/3600000)+"h"+two(ms%3600000/60000)};
 const STATE={work:"working",wait:"your turn",ask:"needs your answer",idle:"quiet"};
 
 // ---------- events ----------
@@ -371,6 +428,7 @@ let TH=null;  // in a Projects project: the focused thread's number, or null for
 const by=new Map();let E=[],cur=-1,mode="live",playing=false,speed=2,tm=0,session=SNAP.session||null,link="pending",lastSync=Date.parse(SNAP.at)||0,lastNew=0;
 function clean(e){if(!e||typeof e.i!=="number"||!["u","th","say","tc"].includes(e.k))return null;
   return {i:e.i,k:e.k,t:String(e.t||""),x:String(e.x||"").slice(0,300),tool:String(e.tool||"").slice(0,60),cat:CATS.includes(e.cat)?e.cat:"read",tg:String(e.tg||"").slice(0,120),ok:e.ok===false?false:e.ok===true?true:undefined,end:e.end?String(e.end):"",c:+e.c||0,sa:Number.isInteger(e.sa)?e.sa:null,sl:String(e.sl||"").slice(0,60),sp:Number.isInteger(e.sp)?e.sp:null,fin:e.fin===true,th:Number.isInteger(e.th)?e.th:null,
+  tk:Array.isArray(e.tk)&&e.tk.length===4?e.tk.map(v=>Math.max(0,+v||0)):null,
   plan:Array.isArray(e.plan)?e.plan.slice(0,14).filter(x=>x&&typeof x.t==="string").map(x=>({t:x.t.slice(0,80),s:["p","a","d"].includes(x.s)?x.s:"p"})):null,pt:String(e.pt||"").slice(0,140)}}
 let newFaults=[];
 function merge(list){const fresh=[];for(const r of list){const e=clean(r);if(!e)continue;const prev=by.get(e.i);
@@ -770,9 +828,10 @@ const seen=new Map();
 function nw(i){const now=performance.now();let t=seen.get(i);if(t==null){t=now;seen.set(i,t)}const a=now-t;
   return a<900?{c:" new",s:`animation-delay:-${a|0}ms`}:{c:"",s:""}}
 function derive(c){
-  const st={calls:0,err:0,turns:0,ctx:0,prev:0,peak:0,cat:{},pods:new Map(),series:[],chat:[],queue:[]};
+  const st={calls:0,err:0,turns:0,ctx:0,prev:0,peak:0,cat:{},pods:new Map(),series:[],chat:[],queue:[],tok:[0,0,0,0],sub:[0,0,0,0]};
   const said=new Set();
   for(let j=0;j<=c;j++){const e=E[j];
+    if(e.tk)for(let k=0;k<4;k++){st.tok[k]+=e.tk[k];if(e.sa!=null)st.sub[k]+=e.tk[k]}
     if(e.sa==null&&e.c&&(!allOn()||e.th===session.lead)){if(e.c!==st.ctx){st.prev=st.ctx;st.ctx=e.c}if(e.c>st.peak)st.peak=e.c;st.series.push(e.c)}
     if(e.k==="u"&&e.sa==null&&!said.has(e.x)){said.add(e.x);st.turns++}
     if(e.k==="tc"&&e.sp!=null&&!st.pods.has(e.sp))st.pods.set(e.sp,{l:e.tg||"subagent",calls:0,ctx:0,done:false});
@@ -834,7 +893,7 @@ function panels(){
   $("#h6").innerHTML=st.err?`<span class="rd">${st.err} faults</span>`:"0 faults";
   const mx=Math.max(1,...CATS.map(k=>st.cat[k]||0));
   $("#p6").innerHTML=CATS.map(k=>`<div class="row mx"><span class="mid">${k}</span><span class="bar" style="--k:${COL[k]}"><i style="width:${(st.cat[k]||0)/mx*100}%"></i></span><span style="text-align:right">${st.cat[k]||0}</span></div>`).join("");
-  matrix(c);hist(c);objectives(c);
+  matrix(c);hist(c);objectives(c);tokens(c,st);
   statusUI();
   $("#live").classList.toggle("on",mode==="live");$("#play").classList.toggle("on",playing);$("#play").textContent=playing?"pause":"replay";$("#spd").textContent=speed+"×";
 }
@@ -879,7 +938,7 @@ function lanesBusy(){const L=new Map(),now=Date.now();
     if(e.sa!=null){const l=L.get(e.sa)||{t0:tms(e),t:0,hb:false};l.t=Math.max(l.t,tms(e));if(isHB(e))l.hb=true;L.set(e.sa,l)}}
   let t0=null;for(const l of L.values())if(!l.hb&&now-l.t<600000)t0=t0==null?l.t0:Math.min(t0,l.t0);return t0}
 // mission elapsed: since the session's first event, ticking live; the step's own time in replay
-function metUI(){const t0=E.length?tms(E[0]):0,c=ci(),tc=mode==="live"?Date.now():E[c]?tms(E[c]):t0;
+function metUI(){const t0=E.length?tms(E[0]):0,c=ci(),tc=mode==="live"?pastAt()||Date.now():E[c]?tms(E[c]):t0;
   $("#clk").textContent=E.length?"T+"+hms(tc-t0):"T+00:00:00";
   $("#metsub").textContent=E.length?`launch ${clock(t0)} · step ${c+1}/${E.length}`:"awaiting uplink"}
 // system lamps: link, feed (flashes per event), faults in the last 40 events, fleet, vault
@@ -898,8 +957,9 @@ function alertUI(){const el=$("#alert");let cls="",txt="";
   const sig=cls+txt;if(sig!==alSig){alSig=sig;el.className=cls;el.textContent=txt}
   $("#stage").dataset.st=mode==="live"?(TS?.s||"idle"):"work"}
 let stSig="";
-function statusUI(){const t=session?.title||"",live=mode==="live",ts=live?turnState():null,el=$("#st");TS=ts;
-  const cls=ts?ts.s:"",txt=ts?`<i></i>${ts.w||STATE[ts.s]} · ${ago(Date.now()-ts.t)}`:live?"":`replay · ${ci()+1}/${E.length}`;
+function statusUI(){const t=session?.title||"",live=mode==="live",past=pastAt(),ts=live?past?{s:"idle",w:"past session",t:past,tail:" ago"}:turnState():null,el=$("#st");TS=ts;
+  pastUI(past);
+  const cls=ts?ts.s:"",txt=ts?`<i></i>${ts.w||STATE[ts.s]} · ${ago(Date.now()-ts.t)}${ts.tail||""}`:live?"":`replay · ${ci()+1}/${E.length}`;
   const sig=cls+txt;if(sig!==stSig){stSig=sig;el.className=cls;el.innerHTML=txt;$("#prompt").className=live&&cls==="work"?"work":""}
   const mark={work:"●",wait:"○",ask:"?",idle:"·"}[cls];
   const title=(mark?`${mark} ${ts.w||STATE[cls]} — `:"")+(t||"Agent Brain");if(document.title!==title)document.title=title;
@@ -916,7 +976,7 @@ function tick(){clearTimeout(tm);if(!playing)return;if(cur>=E.length-1){playing=
   cur++;refresh();if(scene)for(const x of scene.links)if(x.cur)spawn(x,10,true);kick(1);tm=setTimeout(tick,900/speed)}
 $("#prev").onclick=()=>manual(ci()-1);$("#next").onclick=()=>manual(ci()+1);$("#play").onclick=play;$("#live").onclick=goLive;
 $("#spd").onclick=()=>{speed=speed>=8?1:speed*2;panelsSoon()};
-document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey||ev.target.closest?.("#sets"))return;
+document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey||!arch.hidden||ev.target.closest?.("#sets"))return;
   if(ev.key==="ArrowRight")manual(ci()+1);else if(ev.key==="ArrowLeft")manual(ci()-1);
   else if(ev.key===" "&&!ev.target.closest("button")){ev.preventDefault();play()}else if(ev.key==="l"||ev.key==="L")goLive();else if(ev.key==="v"||ev.key==="V")setView(!V3)});
 
@@ -956,7 +1016,7 @@ setInterval(renderThreads,5000);
 const setsEl=$("#sets"),FMT={hist:v=>v+" steps",gap:v=>v,fog:v=>v<.85?"thick":v>1.6?"clear":"normal"};
 function setsSync(){for(const el of setsEl.querySelectorAll("[data-k]")){const k=el.dataset.k;
     if(el.type==="checkbox")el.checked=!!SET[k];else el.value=String(SET[k]);const o=$("#o-"+k);if(o)o.textContent=FMT[k]?FMT[k](SET[k]):SET[k]}}
-function setsOpen(v){setsEl.hidden=!v;$("#setb").classList.toggle("on",v);$("#setb").setAttribute("aria-expanded",String(v));if(v){setsSync();phoneLinks()}}
+function setsOpen(v){setsEl.hidden=!v;$("#setb").classList.toggle("on",v);$("#setb").setAttribute("aria-expanded",String(v));if(v){setsSync();ntUI();phoneLinks()}}
 // links for a phone: only asked for, and only shown, on this machine itself
 const HOME_HOST=["127.0.0.1","localhost","[::1]"].includes(location.hostname);
 function phoneLinks(){if(!LOCAL||!HOME_HOST)return;fetch("/phone").then(r=>r.ok?r.json():null).then(d=>{if(!d)return;$("#phg").hidden=false;
@@ -967,14 +1027,46 @@ function phoneLinks(){if(!LOCAL||!HOME_HOST)return;fetch("/phone").then(r=>r.ok?
 $("#phone").addEventListener("click",ev=>{const b=ev.target.closest("[data-copy]");if(!b)return;
   navigator.clipboard?.writeText(b.dataset.copy).then(()=>{b.textContent="copied";setTimeout(()=>b.textContent="copy",1200)}).catch(()=>{})});
 function setApply(k){if(k==="hist"||k==="gap"||k==="lanes"){G3=SET.gap;C3.zShift=0;rebuild()}
-  if(k==="quiet"||k==="order"){fleetSig="";fleetApply()}panelsSoon()}
+  if(k==="quiet"||k==="order"){fleetSig="";fleetApply()}if(k==="notify")ntUI();panelsSoon()}
 setsEl.addEventListener("input",ev=>{const el=ev.target.closest("[data-k]");if(!el)return;const k=el.dataset.k;
-  SET[k]=el.type==="checkbox"?el.checked:el.type==="range"||k==="quiet"?+el.value:el.value;setSave();setsSync();setApply(k)});
+  SET[k]=el.type==="checkbox"?el.checked:el.type==="range"||k==="quiet"?+el.value:el.value;setSave();setsSync();setApply(k);
+  if(k==="notify"&&SET.notify!=="off")ntAsk()});
 $("#setb").onclick=()=>setsOpen(setsEl.hidden);$("#setx").onclick=()=>setsOpen(false);
 $("#setr").onclick=()=>{SET={...SET_DEF};setSave();setsSync();for(const k in SET_DEF)setApply(k)};
 let popClosedAt=0;
 addEventListener("mousedown",ev=>{if(!setsEl.hidden&&!ev.target.closest("#sets,#setb")){setsOpen(false);popClosedAt=performance.now()}});
-addEventListener("keydown",ev=>{if(ev.key==="Escape"){setsOpen(false);fmenuOpen(false);if(HI!=null)pickAgent(HI)}});
+addEventListener("keydown",ev=>{if(ev.key==="Escape"){if(!arch.hidden)return archOpen(false);setsOpen(false);fmenuOpen(false);if(HI!=null)pickAgent(HI)}});
+
+// ---------- notifications: a session in the fleet changes into asking (or into your turn) ----------
+// browsers give these only to a secure page (https, or this computer itself), and a baked replay has no fleet
+const ntOK=()=>LOCAL&&window.isSecureContext&&"Notification" in window;
+let ntFail=false;
+const ntState={};  // id -> state last seen on this /fleet connection
+function ntUI(){if(!LOCAL)return;const ok=ntOK(),el=$("#ntn");$("#ntg").hidden=false;$("#ntl").hidden=!ok;let t="";
+  if(!window.isSecureContext)t="Not available on this address: browsers allow notifications only over https or on the computer itself (127.0.0.1).";
+  else if(!ok)t="This browser has no notifications.";
+  else if(SET.notify!=="off")t=ntFail?"This browser would not show a notification from a page."
+    :Notification.permission==="denied"?"Blocked: allow notifications for this page in the browser's own settings."
+    :Notification.permission!=="granted"?`The browser has not allowed them yet.<button data-nta>allow</button>`:"";
+  el.innerHTML=t;el.hidden=!t}
+// only ever called from the operator's own click on the setting
+function ntAsk(){if(!ntOK())return;
+  if(Notification.permission==="default")try{Notification.requestPermission(ntUI)?.then?.(ntUI,ntUI)}catch(_){}
+  ntUI()}
+$("#ntn").addEventListener("click",ev=>{if(ev.target.closest("[data-nta]"))ntAsk()});
+// a new (or restarted) stream: what it says first is how things already stand, not a change
+function ntReset(){for(const id in ntState)delete ntState[id]}
+function ntFleet(list){for(const c of list){const was=ntState[c.id];ntState[c.id]=c.state;
+    if(was===undefined||was===c.state)continue;
+    if(!(c.state==="ask"?SET.notify==="ask"||SET.notify==="turn":c.state==="wait"&&SET.notify==="turn"))continue;
+    // a project whose threads only went silent also reads "wait": no turn has just ended
+    if(c.state==="wait"&&Date.now()/1000-c.active>590)continue;
+    if(!document.hidden&&session?.id===c.id)continue;
+    ntShow(c)}}
+function ntShow(c){if(!ntOK()||Notification.permission!=="granted")return;
+  try{const n=new Notification(c.title||c.project||"Agent Brain",{body:STATE[c.state],tag:`ab:${c.id}:${c.state}:${c.active}`});  // the tag merges the same change from two tabs
+    n.onclick=()=>{window.focus();if(c.id in DISM){delete DISM[c.id];dismSave()}follow(c.id);n.close()}}
+  catch(_){ntFail=true;ntUI()}}  // some mobile browsers only allow them from a service worker
 
 // ---------- link ----------
 function linkUI(){const live=link==="sse"||(link==="db"&&Date.now()-lastSync<600000);
@@ -991,7 +1083,7 @@ function ingest(list,reset){
   if(reset)vaultSoon(150);else if(fresh.length){vaultSoon(3000);if(mode==="live")vaultEvents(fresh)}
   if(!reset&&fresh.length&&mode==="live"&&scene){lastNew=performance.now();const ids=new Set(fresh.map(e=>e.i));for(const l of scene.links)if(ids.has(E[l.j]?.i))spawn(l,l.cur?18:8,true);kick(fresh.length)}
 }
-let es=null,pin=new URLSearchParams(location.search).get("session");
+let es=null,gone=false,pin=new URLSearchParams(location.search).get("session");
 // served live by livesrv (on this machine, or to a phone over Tailscale or the local network), as opposed
 // to a baked replay: the live build carries no snapshot time
 const LOCAL=!SNAP.at&&/^https?:$/.test(location.protocol);
@@ -999,7 +1091,8 @@ function connect(){if(es)es.close();link="pending";linkUI();
   es=new EventSource("/events"+(pin?"?session="+encodeURIComponent(pin):""));
   es.onopen=()=>{link="sse";linkUI()};
   es.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(_){return}lastSync=Date.now();
-    let reset=!!d.reset;if(d.session){if(!session||session.id!==d.session.id)reset=true;session=d.session;
+    let reset=!!d.reset;gone=reset&&!!pin&&!d.session;if(gone)session=null;
+    if(d.session){if(!session||session.id!==d.session.id)reset=true;session=d.session;
       // a pinned thread of a Projects project comes back as the whole project: pin the project instead
       if(d.reset&&pin&&d.session.id!==pin){const one=d.session.threads?.find?.(c=>c.id===pin);if(one){thFor=d.session.id;TH=one.n}pin=d.session.id;history.replaceState(null,"","?session="+encodeURIComponent(pin));fleetSig="";fleetApply?.()}}
     if(!Array.isArray(d.ev))return;if(reset&&mode!=="live"){mode="live";playing=false;clearTimeout(tm)}ingest(d.ev,reset)};
@@ -1014,10 +1107,10 @@ setInterval(linkUI,2000);
 
 // ---------- fleet tabs (re-rendered only when something visible changed) ----------
 let fleetSig="";const lastKey={},pingAt={};
-function fleetStart(){const fs=new EventSource("/fleet");
+function fleetStart(){const fs=new EventSource("/fleet");fs.onopen=ntReset;
   fs.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(_){return}const now=Date.now();
     for(const c of d.sessions||[]){const k=JSON.stringify(c.last)+c.calls;if(lastKey[c.id]!==undefined&&lastKey[c.id]!==k)pingAt[c.id]=now;lastKey[c.id]=k}
-    fleetRaw=d;fleetApply();renderThreads()}}
+    fleetRaw=d;fleetApply();renderThreads();ntFleet(d.sessions||[])}}
 // hidden sessions: off the bar until they do something new; kept per browser in localStorage
 let fleetRaw=null,DISM=(()=>{try{return JSON.parse(localStorage.getItem("ab-dismissed"))||{}}catch(_){return{}}})();
 function dismSave(){try{localStorage.setItem("ab-dismissed",JSON.stringify(DISM))}catch(_){}}
@@ -1025,7 +1118,7 @@ function fleetApply(){const d=fleetRaw;if(!d)return;const now=Date.now()/1000;le
   for(const[id,t]of Object.entries(DISM)){const c=(d.sessions||[]).find(c=>c.id===id);if((c&&c.active>t)||now-t>7*86400){delete DISM[id];ch=true}}
   if(ch)dismSave();const all=d.sessions||[],vis=all.filter(c=>!(c.id in DISM));
   FLEET={...d,sessions:vis,all};renderTabs(FLEET);lightsUI()}
-const age=s=>s<60?"now":s<3600?Math.floor(s/60)+"m":Math.floor(s/3600)+"h";
+const age=s=>s<60?"now":s<3600?Math.floor(s/60)+"m":s<172800?Math.floor(s/3600)+"h":Math.floor(s/86400)+"d";
 // dot: gold while working, a blue ring on your turn, white while it asks you something
 function renderTabs(d){const now=Date.now()/1000,all=d.all||[];
   const dot=c=>c.state==="ask"?"ask":c.state==="wait"?"wait":now-c.active<15?"busy":"";
@@ -1048,14 +1141,15 @@ function renderTabs(d){const now=Date.now()/1000,all=d.all||[];
   const row=r=>`<div class="fr ${r.h?"h":""} ${r.sel?"sel":""}"><button class="fo" data-id="${esc(r.id)}"><span class="t"><i class="${r.dot}"></i>${esc(r.t)}</span><span class="m">${esc(r.m)}</span></button>`
     +`<button class="tg" ${r.h?`data-show="${esc(r.id)}" title="Put it back on the bar">show</button>`:`data-x="${esc(r.id)}" title="Hide from the bar until it does something new">hide</button>`}</div>`;
   const shown=rows.filter(r=>!r.h),hid=rows.filter(r=>r.h);
-  $("#fmenu").innerHTML=(shown.length?`<div class="g">sessions · newest first${off.length-hid.length>0?` · ${off.length-hid.length} quiet too long for the bar`:""}</div>`+shown.map(row).join(""):"")
+  $("#fmenu").innerHTML=((shown.length?`<div class="g">sessions · newest first${off.length-hid.length>0?` · ${off.length-hid.length} quiet too long for the bar`:""}</div>`+shown.map(row).join(""):"")
     +(hid.length?`<div class="g">hidden · back on the bar when they do something new${hid.length>1?` · <button class="tg" data-showall="1" style="margin:0 0 0 6px">show all</button>`:""}</div>`+hid.map(row).join(""):"")
-    ||`<div class="g">no sessions in the last 3 hours</div>`;}
+    ||`<div class="g">no sessions in the last 3 hours</div>`)+`<button class="all" data-arch="1">search all history ⌕</button>`;}
 const fmenu=$("#fmenu");
 function fmenuOpen(v){fmenu.hidden=!v;$("#fmore").classList.toggle("on",v);$("#fmore").setAttribute("aria-expanded",String(v))}
-function follow(id){if(id===pin)return;pin=id;history.replaceState(null,"",pin?"?session="+encodeURIComponent(pin):location.pathname);fleetSig="";connect();fleetApply()}
+function follow(id){if(id===pin)return;pin=id;gone=false;if(id!==archPick)archPick=null;history.replaceState(null,"",pin?"?session="+encodeURIComponent(pin):location.pathname);fleetSig="";connect();fleetApply();statusUI()}
 $("#tabs").addEventListener("click",ev=>{const T=ev.target;
   if(T.closest("#fmore")){fmenuOpen(fmenu.hidden);return}
+  if(T.closest("#fhist,[data-arch]")){archOpen(true);return}
   if(T.closest("[data-showall]")){DISM={};dismSave();fleetSig="";fleetApply();return}
   const sh=T.closest("[data-show]");if(sh){delete DISM[sh.dataset.show];dismSave();fleetSig="";fleetApply();return}
   const x=T.closest("[data-x]");if(x){const id=x.dataset.x,c=(fleetRaw?.sessions||[]).find(c=>c.id===id);DISM[id]=c?c.active:Date.now()/1000;dismSave();fleetSig="";
@@ -1214,6 +1308,95 @@ function objectives(c){const e=planAt(c),sec=$("#obj");if(!e||!e.plan.length){se
   const reach=act>=0?act:done===P.length?P.length-1:Math.max(0,done-1),pct=P.length>1?reach/(P.length-1)*100:100;
   $("#otrack").innerHTML=`<div class="ofill" style="width:calc(${pct.toFixed(1)}% - ${(pct/100*12).toFixed(1)}px)"></div>`+P.map((x,k)=>{const f=nw("o"+k+x.s+x.t);
     return `<div class="os os-${x.s}${f.c}" style="${f.s}"><div class="on"><i></i></div><div class="ok">${String(k+1).padStart(2,"0")} · ${x.s==="d"?"complete":x.s==="a"?"in progress":"queued"}</div><div class="ot">${esc(x.t)}</div></div>`}).join("")}
+
+// ---------- token history: how full the context was at every step, and what had been used by then ----------
+const tokc=$("#tokc"),tokg=tokc.getContext("2d");let TOK=null,tokLeg="";
+const niceStep=v=>{const p=10**Math.floor(Math.log10(v)),m=v/p;return(m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p};
+const short=n=>n>=1e6?+(n/1e6).toFixed(2)+"M":n>=1000?+(n/1000).toFixed(1)+"k":String(n);
+const day=ms=>new Date(ms).toLocaleDateString([],{day:"numeric",month:"short",...(new Date(ms).getFullYear()!==new Date().getFullYear()&&{year:"numeric"})});
+const hm=ms=>new Date(ms).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",hour12:false});
+const when=ms=>`${new Date(ms).toDateString()===new Date().toDateString()?"today":day(ms)} ${hm(ms)}`;
+// one line of context per agent that talks to you: the main one, or each thread of a project
+function tokens(c,st){const sec=$("#tok"),all=allOn(),S=new Map();let max=0;
+  for(let j=0;j<E.length;j++){const e=E[j];if(e.sa!=null||!e.c)continue;const n=all?e.th:0;let s=S.get(n);if(!s)S.set(n,s={n,pts:[]});s.pts.push([j,e.c]);if(e.c>max)max=e.c}
+  const used=E.some(e=>e.tk);sec.hidden=!S.size&&!used;if(sec.hidden){TOK=null;return}
+  const series=[...S.values()].sort((a,b)=>a.n-b.n).map(s=>{const t=all?threads().find(x=>x.n===s.n):null;
+    return{...s,rgb:all?thRGB(s.n||0):"240,180,74",name:all?t?.title||`thread ${(s.n||0)+1}`:"context",at:s.pts.findLast(p=>p[0]<=c)?.[1]||0}});
+  let peak=0;for(const s of series)for(const[j,v]of s.pts)if(j<=c&&v>peak)peak=v;
+  $("#toknote").textContent=(all?"context of each thread · totals add every thread and subagent shown":TH!=null?"context of this thread · totals include its subagents":"context of the main agent · totals include subagents")+" · each reply counted once";
+  $("#tokpeak").textContent=peak?`peak ${fmt(peak)}`:"";
+  const sum=a=>a[0]+a[1]+a[2]+a[3];
+  $("#toksum").innerHTML=[["all tokens",sum(st.tok),"sum"],["output",st.tok[3]],["by subagents",sum(st.sub)],["input, uncached",st.tok[0]],["cache write",st.tok[1]],["cache read",st.tok[2]]]
+    .map(([k,v,cls])=>`<div class="${cls||""}"><dt>${k}</dt><dd title="${v.toLocaleString()} tokens">${used?fmt(v):"—"}</dd></div>`).join("");
+  const leg=all?series.map(s=>`<span><i style="background:rgb(${s.rgb})"></i>${s.at?fmt(s.at):"—"} · ${esc(s.name)}</span>`).join(""):"";
+  if(leg!==tokLeg){tokLeg=leg;$("#tokleg").innerHTML=leg}
+  tokc.setAttribute("aria-label",`Context size over the session: ${series.map(s=>`${s.name} ${s.at?fmt(s.at):"none yet"}`).join(", ")}, peak ${fmt(peak)} tokens`);
+  TOK={series,max,c};drawTok()}
+function drawTok(){const w=tokc.clientWidth,h=tokc.clientHeight;if(!w||!TOK)return;
+  const px=Math.round(w*DPR),py=Math.round(h*DPR);if(tokc.width!==px||tokc.height!==py){tokc.width=px;tokc.height=py}
+  const x=tokg,{series,max,c}=TOK,L=38,R=6,T=8,B=h-16,step=niceStep(Math.max(1,max)/2),top=Math.max(step,Math.ceil(max/step)*step);
+  const X=j=>L+(pos[j]||0)*(w-L-R),Y=v=>B-v/top*(B-T);Object.assign(TOK,{X,Y});
+  x.setTransform(DPR,0,0,DPR,0,0);x.clearRect(0,0,w,h);x.font=`9px ${MONO}`;x.textBaseline="middle";x.textAlign="right";
+  for(let v=0;v<=top;v+=step){x.fillStyle="#1f1913";x.fillRect(L,Math.round(Y(v)),w-L-R,1);x.fillStyle="#8a7a66";x.fillText(short(v),L-6,Y(v))}
+  // when the session ran (idle gaps are folded, as on the timeline)
+  if(E.length){const a=tms(E[0]),b=tms(E[E.length-1]);x.textBaseline="alphabetic";x.textAlign="left";x.fillText(`${day(a)} ${hm(a)}`,L,h-3);
+    x.textAlign="right";x.fillText(new Date(a).toDateString()===new Date(b).toDateString()?hm(b):`${day(b)} ${hm(b)}`,w-R,h-3)}
+  // a step line: the context holds until the next reply. Past the cursor it is drawn faint
+  const path=(pts,end)=>{x.beginPath();let y=null;for(const[j,v]of pts){const px_=X(j);if(y==null)x.moveTo(px_,Y(v));else{x.lineTo(px_,y);x.lineTo(px_,Y(v))}y=Y(v)}if(y!=null)x.lineTo(end,y)};
+  x.lineJoin="round";
+  for(const s of series){const done=s.pts.filter(p=>p[0]<=c),last=X(E.length-1);
+    if(done.length<s.pts.length){path(s.pts,last);x.strokeStyle=rgba(s.rgb,.28);x.lineWidth=1.2;x.stroke()}
+    if(!done.length)continue;
+    path(done,X(c));x.strokeStyle=rgba(s.rgb,1);x.lineWidth=1.6;x.stroke();
+    if(series.length===1){x.lineTo(X(c),B);x.lineTo(X(done[0][0]),B);x.closePath();x.fillStyle=rgba(s.rgb,.1);x.fill()}}
+  x.fillStyle="#f0b44a";x.fillRect(Math.round(X(c))-.5,T-4,1,B-T+4);
+  for(const s of series)if(s.at){x.fillStyle="#0a0806";x.beginPath();x.arc(X(c),Y(s.at),5,0,7);x.fill();x.fillStyle=rgba(s.rgb,1);x.beginPath();x.arc(X(c),Y(s.at),3,0,7);x.fill()}}
+// the step under a point of the chart
+function tokAt(clientX){const r=tokc.getBoundingClientRect(),m=clientX-r.left;let lo=0,hi=E.length-1;
+  while(lo<hi){const k=(lo+hi+1)>>1;if(TOK.X(k)<=m+1)lo=k;else hi=k-1}return lo}
+let tokScrub=null;
+tokc.addEventListener("click",ev=>{if(TOK&&E.length)manual(tokAt(ev.clientX))});
+tokc.addEventListener("pointerdown",ev=>{if(ev.pointerType==="touch"&&TOK){tokScrub=ev.pointerId;try{tokc.setPointerCapture(ev.pointerId)}catch{}}});
+tokc.addEventListener("pointermove",ev=>{if(!TOK||!E.length)return;const j=tokAt(ev.clientX);
+  if(ev.pointerId===tokScrub){if(j!==ci())manual(j);return}if(ev.pointerType==="touch")return;
+  const tip=$("#toktip");tip.innerHTML=`<div class="dim">${esc(when(tms(E[j])))} · step ${j+1}</div>`+TOK.series.map(s=>{const v=s.pts.findLast(p=>p[0]<=j)?.[1];
+    return v?`<div><i style="background:rgb(${s.rgb})"></i>${esc(clip(s.name,28))} <b>${fmt(v)}</b></div>`:""}).join("");
+  tip.style.display="block";const w=tokc.clientWidth,m=ev.clientX-tokc.getBoundingClientRect().left;tip.style.left=Math.max(0,m+12+tip.offsetWidth>w?m-12-tip.offsetWidth:m+12)+"px"});
+tokc.addEventListener("pointerleave",()=>{$("#toktip").style.display="none"});
+for(const t of["pointerup","pointercancel"])tokc.addEventListener(t,ev=>{if(ev.pointerId===tokScrub)tokScrub=null});
+
+// ---------- history: find any past session and replay it (only where livesrv serves the page) ----------
+const arch=$("#arch"),archq=$("#archq"),PAGE=50,PAST_AFTER=3*3600*1000;
+let archN=PAGE,archSeq=0,archTm=0,archPick=null;
+// when the session on screen last did something, if it is a pinned one that has been quiet for hours
+const lastAt=()=>fleetRaw?.sessions?.find(c=>c.id===pin)?.active*1000||(session?.id===pin&&E.length?tms(E[E.length-1]):0);
+function pastAt(){if(!LOCAL||!pin||!fleetRaw)return 0;const at=lastAt();return at&&Date.now()-at>PAST_AFTER?at:0}
+// the strip with the way back: for an old session, one picked from the history, or one that is not there
+function pastUI(past){const el=$("#past"),at=pin&&LOCAL?lastAt():0,on=!!pin&&LOCAL&&(gone||!!past||(archPick===pin&&!!at));
+  el.hidden=!on;$("#live").textContent=past?"end":"live";$("#live").title=past?"Jump to the last step (L)":"Follow live (L)";
+  if(!on)return;const t=gone?"that session is not on this computer":`${past?"past session":"from history"} · last active ${when(at)}`;
+  if($("#pastt").textContent!==t)$("#pastt").textContent=t}
+$("#pastb").onclick=()=>follow(null);
+function archOpen(v){arch.hidden=!v;clearTimeout(archTm);archSeq++;document.body.style.overflow=v?"hidden":"";if(!v)return;
+  fmenuOpen(false);setsOpen(false);KEYS.clear();archN=PAGE;$("#archl").textContent="";$("#archn").textContent="loading…";archLoad();
+  if(!matchMedia("(pointer:coarse)").matches)archq.focus()}
+async function archLoad(){const seq=++archSeq,q=archq.value.trim();clearTimeout(archTm);let d;
+  try{const r=await fetch(`/history?q=${encodeURIComponent(q)}&limit=${archN}`,{cache:"no-store"});if(!r.ok)throw 0;d=await r.json()}
+  catch(_){if(seq===archSeq)$("#archn").textContent="could not load the history";return}
+  if(seq!==archSeq)return;  // closed, or the search has changed since
+  const rows=d.rows||[];
+  $("#archn").textContent=(q?`${d.matched} of ${d.total} sessions match`:`${d.total} sessions · newest first`)+(d.pending?` · still reading ${d.pending}…`:"");
+  const box=$("#archl"),keep=box.scrollTop,had=document.activeElement?.dataset?.open;
+  box.innerHTML=rows.map(r=>`<div class="fr${r.id===session?.id?" sel":""}"><button class="fo" data-open="${esc(r.id)}"><span class="t">${esc(r.title)}</span><span class="m">${esc([r.project,when(r.active*1000),r.threads>1?`${r.threads} threads`:""].filter(Boolean).join(" · "))}</span></button></div>`).join("")
+    +(d.matched>rows.length?(archN<1000?`<button class="more">show more</button>`:`<div class="more dim">search to reach older ones</div>`):"")
+    ||`<div class="fr"><span class="fo dim">${d.pending?"reading…":"nothing matches"}</span></div>`;
+  box.scrollTop=keep;if(had)[...box.querySelectorAll("[data-open]")].find(b=>b.dataset.open===had)?.focus();
+  if(d.pending)archTm=setTimeout(archLoad,250)}
+function archGo(id){archOpen(false);archPick=id;if(id in DISM){delete DISM[id];dismSave()}follow(id);statusUI();scrollTo(0,0)}
+archq.addEventListener("input",()=>{archSeq++;clearTimeout(archTm);archTm=setTimeout(()=>{archN=PAGE;$("#archl").scrollTop=0;archLoad()},200)});
+archq.addEventListener("keydown",ev=>{if(ev.key==="Enter"){const b=$("#archl [data-open]");if(b)archGo(b.dataset.open)}});
+arch.addEventListener("click",ev=>{if(ev.target===arch||ev.target.closest("#archx"))return archOpen(false);
+  if(ev.target.closest("button.more")){archN+=PAGE;return archLoad()}const b=ev.target.closest("[data-open]");if(b)archGo(b.dataset.open)});
 
 // ---------- 3D: the trace as a flythrough. Time runs into the screen: the current step sits at the
 // front of a helix spine and older steps recede into the fog; inputs hang on a wall to the left,
@@ -1426,7 +1609,7 @@ function view3Reset(){Object.assign(C3,{...rest3(),distT:500,focus:null,goal:{..
 cv.addEventListener("dblclick",ev=>pivotAt(ev.clientX,ev.clientY));
 // fly the pivot: W/S forward and back, A/D sideways, Q/E down and up, shift to go faster
 const FLYK="wasdqe";
-addEventListener("keydown",ev=>{if(!V3||ev.metaKey||ev.ctrlKey||ev.altKey||ev.target.closest?.("input,textarea,select"))return;const k=ev.key.toLowerCase();
+addEventListener("keydown",ev=>{if(!V3||!arch.hidden||ev.metaKey||ev.ctrlKey||ev.altKey||ev.target.closest?.("input,textarea,select"))return;const k=ev.key.toLowerCase();
   if(k==="shift"){KEYS.add("shift");return}if(!FLYK.includes(k)||k.length!==1)return;ev.preventDefault();
   if(C3.focus!=null){C3.focus=null;C3.goal={x:C3.tx,y:C3.ty,z:C3.tz}}KEYS.add(k);startLoop()});
 addEventListener("keyup",ev=>KEYS.delete(ev.key.toLowerCase()));
@@ -1491,6 +1674,7 @@ function tkStep(dt){const vw=tkv.clientWidth;if(!vw)return;let total=tkX;for(con
 new ResizeObserver(()=>size()).observe($("#stage"));
 new ResizeObserver(()=>panelsSoon()).observe($("#grid"));
 buildTL();linkUI();$("#stage").classList.toggle("v3",V3);$("#v3b").textContent=V3?"3D":"2D";$("#v3b").classList.toggle("on",V3);
+$("#fhist").hidden=!LOCAL;
 if(LOCAL&&window.EventSource){connect();fleetStart()}else hosted();
 })();
 </script>

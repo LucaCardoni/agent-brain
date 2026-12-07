@@ -12,6 +12,7 @@ By default only this machine can open the page. --tailnet also lets in your own 
 --lan lets in devices on the local network that bring the access key (see access.py). The same
 switches can be set with AGENT_BRAIN_TAILNET=1 and AGENT_BRAIN_LAN=1.
 """
+import argparse
 import json
 import os
 import sys
@@ -26,15 +27,13 @@ import brain_trace as bt  # noqa: E402
 import vault as vt  # noqa: E402
 import access  # noqa: E402
 
-PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8932
+PORT = 8932
 SWITCH_AFTER = float(os.environ.get("AGENT_BRAIN_SWITCH_AFTER", "20"))
 POLL, SCAN, FLEET_EVERY = 0.5, 2.0, 1.0
 MOVED_EVERY = 3.0  # how often a pinned page checks whether its chat has moved to a new transcript
 FLEET_WINDOW = float(os.environ.get("AGENT_BRAIN_FLEET_WINDOW", str(3 * 3600)))  # seconds of recent activity
 FLEET_MAX = 8
-_on = lambda flag, env: flag in sys.argv or os.environ.get(env, "") not in ("", "0")
-gate = access.Gate(tailnet=_on("--tailnet", "AGENT_BRAIN_TAILNET"), lan=_on("--lan", "AGENT_BRAIN_LAN"),
-                   key_file=os.path.join(HERE, ".state", "access-key"))
+gate = access.Gate()  # this machine only, until main() reads the switches
 
 
 class Hub:
@@ -50,6 +49,8 @@ class Hub:
     def publish(self, payload):
         with self.cond:
             self.seq += 1
+            if payload.get("reset"):
+                self.log = []  # it carries everything: keeping older ones only holds their sessions in memory
             self.log.append((self.seq, payload))
             self.log = self.log[-500:]
             self.cond.notify_all()
@@ -103,6 +104,7 @@ class Hub:
 hub = Hub()
 library = vt.Library()
 pinned = {}  # path -> Session, for /vault on sessions the watcher does not hold
+pinned_lock = threading.Lock()  # request threads share it
 
 
 def session_by_id(sid):
@@ -117,11 +119,12 @@ def session_by_id(sid):
     path = find_session(sid)
     if not path:
         return None
-    s = pinned.get(path)
-    if not s:
-        if len(pinned) >= 4:
-            pinned.pop(next(iter(pinned)))
-        s = pinned[path] = bt.Session(path)
+    with pinned_lock:
+        s = pinned.get(path)
+        if not s:
+            if len(pinned) >= 4:
+                pinned.pop(next(iter(pinned)))
+            s = pinned[path] = bt.Session(path)
     s.poll()
     return s
 
@@ -134,12 +137,11 @@ def watcher():
             now = time.time()
             if now - last_fleet >= FLEET_EVERY:
                 last_fleet = now
-                acts = {p: bt.activity(p) for p in bt.sessions()}
+                acts = bt.scan()
                 hub.refresh_fleet(acts, now)
             if now - last_scan >= SCAN:
                 last_scan = now
-                paths = list(acts)
-                if paths:
+                if acts:
                     newest = max(acts, key=acts.get)
                     cur = hub.cur.path if hub.cur else None
                     if cur is None or (newest != cur and now - acts.get(cur, 0) > SWITCH_AFTER and acts[newest] > acts.get(cur, 0)):
@@ -152,6 +154,12 @@ def watcher():
 
 def find_session(sid):
     return bt.find(sid)
+
+
+def count(q, name, default):
+    """A small whole number from the query string, or the default."""
+    v = (q.get(name) or [""])[0]
+    return int(v) if v.isascii() and v.isdigit() and len(v) < 10 else default
 
 
 class H(BaseHTTPRequestHandler):
@@ -190,9 +198,12 @@ class H(BaseHTTPRequestHandler):
         if u.path in ("/", "/index.html"):
             return self.send(200, "text/html; charset=utf-8", open(os.path.join(HERE, "index.html"), "rb").read())
         if u.path == "/sessions":
-            rows = sorted(((bt.activity(p), p) for p in bt.sessions()), reverse=True)[:30]
+            rows = sorted(((a, p) for p, a in bt.scan().items()), reverse=True)[:30]
             out = [{"id": bt.sid(p), "project": os.path.basename(p if os.path.isdir(p) else os.path.dirname(p)), "active": a}
                    for a, p in rows]
+            return self.send(200, "application/json", json.dumps(out).encode())
+        if u.path == "/history":  # every session by title, for the page's search
+            out = bt.history((q.get("q") or [""])[0][:200], count(q, "limit", 50))
             return self.send(200, "application/json", json.dumps(out).encode())
         if u.path == "/vault":
             body = library.for_session(session_by_id((q.get("session") or [""])[0]))
@@ -282,16 +293,43 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.flush()
 
 
-# a console that cannot show a character (Windows code pages) must not stop the server
-for _st in (sys.stdout, sys.stderr):
-    if _st is not None and hasattr(_st, "reconfigure"):
-        _st.reconfigure(errors="backslashreplace")
-threading.Thread(target=watcher, daemon=True).start()
-print(f"Agent Brain live on http://127.0.0.1:{PORT}/ watching {bt.projects_root()}", flush=True)
-if gate.tailnet or gate.lan:
-    links = gate.links(PORT)
-    for url in links["tailnet"]:
-        print(f"  on your Tailscale devices: {url}", flush=True)
-    if links["lan"]:
-        print(f"  on the local network, with the key: {links['lan']}", flush=True)
-ThreadingHTTPServer((gate.bind, PORT), H).serve_forever()
+def port_number(text):
+    if not (text.isdigit() and 0 < int(text) < 65536):
+        raise argparse.ArgumentTypeError(f"expected a port number from 1 to 65535, got {text!r}")
+    return int(text)
+
+
+def options(argv=None):
+    """The command line, with the environment switches. Arguments it does not know are ignored."""
+    ap = argparse.ArgumentParser(prog="livesrv.py", allow_abbrev=False, description="Serve the Agent Brain page.")
+    ap.add_argument("--port", type=port_number, default=8932, metavar="N", help="port to listen on (default 8932)")
+    ap.add_argument("--tailnet", action="store_true", help="also let in your own Tailscale devices")
+    ap.add_argument("--lan", action="store_true", help="also let in local devices that bring the access key")
+    args = ap.parse_known_args(argv)[0]
+    args.tailnet = args.tailnet or os.environ.get("AGENT_BRAIN_TAILNET", "") not in ("", "0")
+    args.lan = args.lan or os.environ.get("AGENT_BRAIN_LAN", "") not in ("", "0")
+    return args
+
+
+def main():
+    global PORT, gate
+    args = options()
+    PORT = args.port
+    gate = access.Gate(tailnet=args.tailnet, lan=args.lan, key_file=os.path.join(HERE, ".state", "access-key"))
+    # a console that cannot show a character (Windows code pages) must not stop the server
+    for st in (sys.stdout, sys.stderr):
+        if st is not None and hasattr(st, "reconfigure"):
+            st.reconfigure(errors="backslashreplace")
+    threading.Thread(target=watcher, daemon=True).start()
+    print(f"Agent Brain live on http://127.0.0.1:{PORT}/ watching {bt.projects_root()}", flush=True)
+    if gate.tailnet or gate.lan:
+        links = gate.links(PORT)
+        for url in links["tailnet"]:
+            print(f"  on your Tailscale devices: {url}", flush=True)
+        if links["lan"]:
+            print(f"  on the local network, with the key: {links['lan']}", flush=True)
+    ThreadingHTTPServer((gate.bind, PORT), H).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -289,6 +289,19 @@ def check_access(tmp):
     assert access.cookie_value("a=1; ab_key=" + k + "; b=2") == k
 
 
+def ready(base, srv, seconds=30):
+    """Wait until the server shows all three fake sessions and the busy one's tool calls."""
+    end = time.time() + seconds
+    while time.time() < end and srv.poll() is None:
+        try:
+            cards = first_event(base + "/fleet", timeout=5)["sessions"]
+            if len(cards) == 3 and any(c["calls"] for c in cards):
+                return
+        except OSError:
+            pass
+        time.sleep(0.5)
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="agent-brain-test-")
     parse = tempfile.mkdtemp(prefix="agent-brain-parse-")
@@ -296,10 +309,13 @@ def main():
         check_parsing(parse)
         check_windows()
         check_access(parse)
+        import server_checks
+        server_checks.run(parse)
     finally:
         shutil.rmtree(parse, ignore_errors=True)
     port = free_port()
-    # a fake Obsidian vault, and a HOME without Obsidian's registry so the real vaults stay out
+    # a fake Obsidian vault, and a home folder without Obsidian's registry so the real vaults stay out
+    # (Python on Windows takes the home folder from USERPROFILE, and Obsidian's registry is in APPDATA)
     vault = os.path.join(tmp, "vault")
     os.makedirs(vault)
     notes = {"Tax rounding": "Round per line, see [[Checkout]].", "Checkout": "The cart and [[Tax rounding]].",
@@ -307,19 +323,30 @@ def main():
     for title, text in notes.items():
         open(os.path.join(vault, title + ".md"), "w").write(text)
     env = dict(os.environ, AGENT_BRAIN_ROOT=os.path.join(tmp, "projects"), HOME=tmp, AGENT_BRAIN_VAULTS=vault,
+               USERPROFILE=tmp, APPDATA=os.path.join(tmp, "appdata"),
                AGENT_BRAIN_DESKTOP=os.path.join(tmp, "no-desktop"))
     env.pop("XDG_CONFIG_HOME", None)
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "build.py")], check=True, capture_output=True)
     fake = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "fakefleet.py"), os.path.join(tmp, "projects"), "6"])
+    # the server starts once the fake sessions are set up (the idle one is backdated last)
+    idle_one = os.path.join(tmp, "projects", "-home-dev-ml-lab", "s-ml-3333.jsonl")
+    end = time.time() + 30
+    while time.time() < end and not (os.path.exists(idle_one) and time.time() - os.path.getmtime(idle_one) > 60):
+        time.sleep(0.1)
+    # stderr goes to a file: an unread pipe could fill up and stall the server
+    log = open(os.path.join(tmp, "server.log"), "w+", encoding="utf-8", errors="replace")
     srv = subprocess.Popen([sys.executable, "-I", "-B", os.path.join(ROOT, "livesrv.py"), "--port", str(port)],
-                           env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                           env=env, stdout=subprocess.DEVNULL, stderr=log)
+    passed = False
     try:
-        time.sleep(5)
         base = f"http://127.0.0.1:{port}"
+        ready(base, srv)
         page = urllib.request.urlopen(base + "/", timeout=5).read()
         assert b"<html" in page.lower(), "page did not load"
         rows = json.load(urllib.request.urlopen(base + "/sessions", timeout=5))
         assert len(rows) == 3, f"expected 3 sessions, got {len(rows)}"
+        past = json.load(urllib.request.urlopen(base + "/history?q=learning+rate", timeout=5))
+        assert [(r["id"], r["project"]) for r in past["rows"]] == [("s-ml-3333", "ml-lab")] and past["total"] == 3, f"history search: {past}"
         fleet = first_event(base + "/fleet")
         cards = {c["title"]: c for c in fleet["sessions"]}
         assert len(cards) == 3, f"expected 3 fleet cards, got {list(cards)}"
@@ -329,6 +356,7 @@ def main():
         snap = first_event(base + "/events")
         assert snap["reset"] and snap["session"], "followed stream sent no session"
         assert any(e["k"] == "tc" for e in snap["ev"]), "followed stream sent no tool calls"
+        assert any(len(e.get("tk", [])) == 4 for e in snap["ev"]), "followed stream sent no token counts"
         pin = first_event(base + "/events?session=s-ml-3333")
         assert pin["session"]["title"] == "Tune the learning rate sweep", "pinning picked the wrong session"
         rows_v = json.load(urllib.request.urlopen(base + "/vault?session=s-shop-1111", timeout=5))
@@ -347,11 +375,20 @@ def main():
         assert links == {"tailnet": [], "lan": None}, f"phone links offered without opting in: {links}"
         idle = json.load(urllib.request.urlopen(base + "/vault?session=s-ml-3333", timeout=5))
         assert idle["dormant"], "unrelated session should show the vault's hubs"
+        log.seek(0)
+        assert "watch:" not in log.read(), "the watcher hit errors"
         print("ok: vault,", end=" ")
-        print("ok: parsing, page, /sessions, /fleet, /events and ?session= all behave")
+        print("ok: parsing, page, /sessions, /fleet, /events and ?session= all behave,", end=" ")
+        print("ok: threads, scan cache, --port, /phone and a stream that fell behind,", end=" ")
+        print("ok: token counts and history")
+        passed = True
     finally:
         srv.terminate(); fake.terminate()
         srv.wait(); fake.wait()
+        if not passed:
+            log.seek(0)
+            sys.stderr.write("server stderr:\n" + log.read())
+        log.close()
         shutil.rmtree(tmp, ignore_errors=True)
 
 

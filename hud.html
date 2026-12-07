@@ -1775,14 +1775,21 @@ function turnState(){
   }
   if(!last)return null;
   if(ask)return{s:"ask",t:tms(ask)};
-  if(last.fin){const lb=session?.projects?lanesBusy():null;return lb!=null?{s:"work",t:lb}:{s:"wait",t:tms(last)}}
+  if(last.fin){
+    // the server sees what the events alone do not: a subagent still running, or its report just in
+    const card=FLEET?.sessions.find(c=>c.id===session?.id);
+    if(card)return card.state!=="work"?{s:"wait",t:tms(last)}
+      :{s:"work",t:tms(start||E[0]),w:card.bg?`${card.bg} subagent${card.bg>1?"s":""} working`:undefined};
+    const lb=session?.projects?lanesBusy():null;
+    return lb!=null?{s:"work",t:lb}:{s:"wait",t:tms(last)}
+  }
   const lt=tms(E[E.length-1]);
   if(Date.now()-lt>600000)return{s:"idle",t:lt};
   return{s:"work",t:tms(start||E[0])}
 }
-// Projects sessions end their turn while background subagents carry on: it is only the operator's
-// turn once every subagent has handed back (or gone quiet for 10 minutes). Returns when the earliest
-// still-running one started, or null.
+// For a hosted copy, which has no fleet card: a Projects session ends its turn while background
+// subagents carry on, so it is only the operator's turn once every one has handed back (or gone quiet
+// for 10 minutes). Returns when the earliest still-running one started, or null.
 function lanesBusy(){
   const L=new Map(),now=Date.now();
   for(let j=Math.max(0,E.length-4000);j<E.length;j++){

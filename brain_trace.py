@@ -239,6 +239,8 @@ class Builder:
         self.meta = {"cwd": cwd, "title": "", "branch": "", "id": "", "card": "", "ask": "", "first": ""}
         self.relayed = set()  # ids of Projects messages already shown (relays repeat them)
         self.agents = {}  # subagent id -> the call that spawned it, as that call's result names it
+        self.stopped = False  # a subagent that was interrupted and has not carried on
+        self.woke = False  # a report arrived after the last reply, and the answer to it is not written yet
 
     def poll(self):
         try:
@@ -307,6 +309,10 @@ class Builder:
         msg = o.get("message") or {}
         c = msg.get("content")
         cwd = m["cwd"]
+        if t == "user" and str((o.get("origin") or {}).get("kind")) in ("peer", "task-notification"):
+            self.woke = True
+        elif t == "assistant":
+            self.woke = self.stopped = False
         if t == "assistant":
             n0 = len(self.ev)
             u = msg.get("usage") or {}
@@ -342,6 +348,9 @@ class Builder:
         elif t == "user" and not o.get("isMeta") and not o.get("isCompactSummary"):
             self._spawned(o.get("toolUseResult"), c)
             if self.sa is not None:
+                texts = [c] if isinstance(c, str) else [b.get("text") for b in c or [] if b.get("type") == "text"]
+                if any(str(x).startswith("[Request interrupted") for x in texts):
+                    self.stopped = True
                 if isinstance(c, list):
                     self._results(c, ts)
                 return  # a subagent's prompts are its brief, not the operator
@@ -488,7 +497,6 @@ class Thread:
         self.path, self.tid = path, tid
         self.main = Builder(path, tid=tid, used=used)
         self.subs = {}  # meta file -> Builder
-        self.done = set()  # meta files of subagents known to have finished
 
     def poll(self):
         changed = self.main.poll()
@@ -529,31 +537,30 @@ class Thread:
             return "ask"
         if not (ev and ev[-1].get("fin")):
             return "work"
-        # a Projects session ends its turn while its background subagents carry on: still working
-        return "work" if self.main.meta.get("projects") and self.lanes_running() else "wait"
+        # a turn can end while background subagents carry on, and their report then wakes it
+        return "work" if self.lanes_running() or self.woken() else "wait"
+
+    def woken(self, stale=600):
+        return self.main.woke and time.time() - _mtime(self.path) < stale
 
     def lanes_running(self, stale=600):
-        """True while a subagent has neither handed back nor been marked finished, and wrote in the
-        last `stale` seconds."""
+        """How many subagents wrote in the last `stale` seconds and have not finished: no closing reply,
+        no hand-back and no finished mark. Nothing is remembered, as a finished one can be resumed."""
+        n, now = 0, time.time()
         for meta, b in self.subs.items():
-            if meta in self.done:
+            if b.stopped or now - _mtime(b.path) >= stale:
                 continue
-            finished = any(e.get("tool") == "SubagentHandback" for e in b.ev[-5:])
-            if not finished:
-                try:
-                    with open(meta, encoding="utf-8") as f:
-                        finished = bool(json.load(f).get("finished"))
-                except (OSError, ValueError, AttributeError):
-                    pass
-            if finished:
-                self.done.add(meta)
+            call = next((e for e in reversed(b.ev) if e["k"] == "tc"), {})
+            if b.ev and (b.ev[-1].get("fin") or call.get("tool") == "SubagentHandback"):
                 continue
             try:
-                if time.time() - os.path.getmtime(b.path) < stale:
-                    return True
-            except OSError:
+                with open(meta, encoding="utf-8") as f:
+                    if json.load(f).get("finished"):
+                        continue
+            except (OSError, ValueError, AttributeError):
                 pass
-        return False
+            n += 1
+        return n
 
     def summary(self):
         """A small live card for the fleet view: what this session is doing right now."""
@@ -567,6 +574,7 @@ class Thread:
         info.update(
             ctx=self.main.ctx,
             state=self.state(),
+            bg=self.lanes_running(),
             calls=sum(1 for b in [self.main, *self.subs.values()] for e in b.ev if e["k"] == "tc" and e.get("tool") != "SubagentHandback"),
             subs=max(0, len(self.main.order) - done),
             recent=[key(e) for e in tail],
@@ -690,7 +698,7 @@ class Session:
 
     @_locked
     def lanes_running(self, stale=600):
-        return any(t.lanes_running(stale) for t in self.threads.values())
+        return sum(t.lanes_running(stale) for t in self.threads.values())
 
     @_locked
     def summary(self):
@@ -706,6 +714,7 @@ class Session:
         info.update(
             ctx=self.lead.main.ctx,
             state="ask" if "ask" in states else "work" if "work" in states else "wait",
+            bg=self.lanes_running(),
             calls=sum(c["calls"] for c in cards),
             subs=sum(c["subs"] for c in info["threads"]),
             recent=[key(e) for e in tail],

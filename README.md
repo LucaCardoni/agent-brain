@@ -79,7 +79,9 @@ If a phone cannot connect, a firewall may be in the way (for ufw:
   only that one. Only what the transcripts record is counted: not subagents of subagents, which the
   trace does not show, nor requests Claude Code does not write there. Tokens only, no prices.
 - **Whose turn.** Each session shows whether Claude is working, waiting for you (its turn has ended
-  or you interrupted it), or asking you something (a question or a plan to approve). The browser
+  or you interrupted it), or asking you something (a question or a plan to approve). A turn that
+  ends while subagents are still running counts as working, until they finish or write nothing for
+  10 minutes. The browser
   tab title carries the followed session's state, so a background tab shows when you are needed.
   Fleet tiles: a gold dot while working, a ring on your turn, a white pulse while asking.
 

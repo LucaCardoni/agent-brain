@@ -102,33 +102,49 @@ def check_projects(tmp):
     assert [e["x"] for e in ev if e["k"] == "say"] == ["All four lanes are done."], "project post not shown as a reply"
     assert s.info()["title"] == "Audit, 4 lanes", f"title fallback wrong: {s.info()}"
 
-    # a turn that ends while a background subagent works: still working in Projects, your turn otherwise
-    for projects in (True, False):
+    # a turn that ends while a background subagent works is still working, in any session
+    def say(stop, *content):
+        return json.dumps({"type": "assistant", "message": {"stop_reason": stop, "content": list(content)}}) + "\n"
+
+    def add(path, line):
+        with open(path, "a") as f:
+            f.write(line)
+
+    read = {"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": "/x/a.py"}}
+    handback = {"type": "tool_use", "id": "h", "name": "SubagentHandback", "input": {}}
+    for projects, ending in ((True, say("tool_use", handback)), (False, say("end_turn", {"type": "text", "text": "Found it."}))):
         path = os.path.join(tmp, f"lanes{int(projects)}.jsonl")
         flag = {"projectsSession": True} if projects else {}
         with open(path, "w") as f:
             f.write(json.dumps({"type": "assistant", **flag, "message": {"stop_reason": "tool_use", "content": [
                 {"type": "tool_use", "id": "ag", "name": "Agent", "input": {"description": "Lane 1", "run_in_background": True}}]}}) + "\n")
             f.write(json.dumps({"type": "user", **flag, "message": {"content": [{"type": "tool_result", "tool_use_id": "ag", "content": "started"}]}}) + "\n")
-            f.write(json.dumps({"type": "assistant", **flag, "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Lane 1 started."}]}}) + "\n")
+            f.write(say("end_turn", {"type": "text", "text": "Lane 1 started."}))
         sub = path[:-6] + "/subagents/agent-x"
         os.makedirs(os.path.dirname(sub))
         with open(sub + ".meta.json", "w") as f:
             json.dump({"toolUseId": "ag", "description": "Lane 1"}, f)
-        with open(sub + ".jsonl", "w") as f:
-            f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
-                {"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": "/x/a.py"}}]}}) + "\n")
+        add(sub + ".jsonl", say("tool_use", read))
         s = bt.Session(path)
         s.poll()
-        want = "work" if projects else "wait"
-        assert s.state() == want, f"projects={projects}: state {s.state()} with a subagent running, want {want}"
+        assert s.state() == "work" and s.summary()["bg"] == 1, f"projects={projects}: {s.state()} with a subagent running"
         assert s.info()["projects"] is projects, "projects flag wrong"
-        if projects:
-            with open(sub + ".jsonl", "a") as f:
-                f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
-                    {"type": "tool_use", "id": "h", "name": "SubagentHandback", "input": {}}]}}) + "\n")
-            s.poll()
-            assert s.state() == "wait", f"state {s.state()} after the subagent handed back"
+        add(sub + ".jsonl", ending)
+        s.poll()
+        assert s.state() == "wait" and s.summary()["bg"] == 0, f"projects={projects}: {s.state()} after the subagent finished"
+        add(path, json.dumps({"type": "user", "isMeta": True, "origin": {"kind": "peer"}, "message": {"content": "report"}}) + "\n")
+        s.poll()
+        assert s.state() == "work", "the report woke the session, which still reads as your turn"
+        add(path, say("end_turn", {"type": "text", "text": "All done."}))
+        s.poll()
+        assert s.state() == "wait", f"state {s.state()} after the answer to the report"
+        add(sub + ".jsonl", say("tool_use", read))  # resumed with a follow-up
+        s.poll()
+        assert s.state() == "work", "a resumed subagent is not seen as running"
+        add(sub + ".jsonl", json.dumps({"type": "user", "message": {"content": [
+            {"type": "text", "text": "[Request interrupted by user]"}]}}) + "\n")
+        s.poll()
+        assert s.state() == "wait", "a stopped subagent still reads as running"
 
     check_project_threads(tmp)
     check_rewound(tmp)

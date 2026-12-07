@@ -95,7 +95,7 @@ class Hub:
             card = s.summary()
             card["active"] = acts.get(p, 0)
             cards.append(card)
-        self.fleet = json.dumps({"following": os.path.basename(cur)[:-6] if cur else None, "sessions": cards},
+        self.fleet = json.dumps({"following": bt.sid(cur) if cur else None, "sessions": cards},
                                 separators=(",", ":"))
 
 
@@ -150,10 +150,7 @@ def watcher():
 
 
 def find_session(sid):
-    for p in bt.sessions():
-        if os.path.basename(p)[:-6] == sid:
-            return p
-    return None
+    return bt.find(sid)
 
 
 class H(BaseHTTPRequestHandler):
@@ -193,7 +190,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, "text/html; charset=utf-8", open(os.path.join(HERE, "index.html"), "rb").read())
         if u.path == "/sessions":
             rows = sorted(((bt.activity(p), p) for p in bt.sessions()), reverse=True)[:30]
-            out = [{"id": os.path.basename(p)[:-6], "project": os.path.basename(os.path.dirname(p)), "active": a} for a, p in rows]
+            out = [{"id": bt.sid(p), "project": os.path.basename(p if os.path.isdir(p) else os.path.dirname(p)), "active": a}
+                   for a, p in rows]
             return self.send(200, "application/json", json.dumps(out).encode())
         if u.path == "/vault":
             body = library.for_session(session_by_id((q.get("session") or [""])[0]))

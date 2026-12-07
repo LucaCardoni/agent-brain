@@ -84,7 +84,9 @@ If a phone cannot connect, a firewall may be in the way (for ufw:
 - **Projects sessions.** Sessions from the desktop app's Projects work too: the messages you post in
   the project show as your prompts, the session's posts back as its replies, and its live status
   card as a step and as the session's title. A Projects checkout named by a UUID is shown by its
-  repository's name.
+  repository's name. A project's threads (each its own transcript) show as one session: their steps
+  on one spine in time order, every thread's subagents in lanes beside it, and a link to any one
+  thread opens the whole project.
 - **Mission objectives.** The agent's to-do list (the desktop app's task list, or the CLI's
   TodoWrite and task tools) as a track of stations: done, in progress, queued. It follows the
   timeline cursor, so replay shows how the plan moved. In 3D the active item floats above the

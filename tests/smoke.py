@@ -130,6 +130,58 @@ def check_projects(tmp):
             s.poll()
             assert s.state() == "wait", f"state {s.state()} after the subagent handed back"
 
+    check_project_threads(tmp)
+
+
+def check_project_threads(tmp):
+    """The threads of one Projects project (each its own transcript in the project's folder) show as one
+    session; a plain session in the same folder stays apart."""
+    import brain_trace as bt
+    root = os.path.join(tmp, "threads")
+    pid = "60349d94-976c-4cc1-9762-bb9f815f3d51"
+    folder = os.path.join(root, "-home-u-local-projects-" + pid)
+    os.makedirs(folder)
+    P = {"projectsSession": True}
+
+    def thread(name, t0, ask, agent):
+        recs = [{"type": "queue-operation", "timestamp": t0, "content": "x"},
+                {"type": "user", **P, "timestamp": t0, "message": {"content": f'<relay from="coordinator" reason="spawn"><cited id="{name}" author="user" at="x">{ask}</cited></relay>'}},
+                {"type": "assistant", **P, "timestamp": t0, "message": {"stop_reason": "tool_use", "content": [
+                    {"type": "tool_use", "id": "ag", "name": "Agent", "input": {"description": agent}}]}}]
+        path = os.path.join(folder, name + ".jsonl")
+        with open(path, "w") as f:
+            f.writelines(json.dumps(r) + "\n" for r in recs)
+        os.makedirs(path[:-6] + "/subagents")
+        with open(path[:-6] + "/subagents/agent-a.meta.json", "w") as f:
+            json.dump({"toolUseId": "ag", "description": agent}, f)
+        with open(path[:-6] + "/subagents/agent-a.jsonl", "w") as f:
+            f.write(json.dumps({"type": "assistant", "timestamp": t0, "message": {"stop_reason": "tool_use", "content": [
+                {"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": "/x/a.py"}}]}}) + "\n")
+        return path
+
+    a = thread("aaaa1111-0000-0000-0000-000000000000", "2026-12-07T10:00:00Z", "fix the audit", "Lane A")
+    b = thread("0bbb2222-0000-0000-0000-000000000000", "2026-12-07T12:00:00Z", "move to the server", "Lane B")
+    plain = os.path.join(folder, "cccc3333-0000-0000-0000-000000000000.jsonl")
+    with open(plain, "w") as f:
+        f.write(json.dumps({"type": "user", "message": {"content": "hello"}}) + "\n")
+    units = bt.sessions(root)
+    assert sorted(units) == sorted([plain, folder]), f"units wrong: {units}"
+    assert bt.project_threads(folder) == [a, b], "threads not oldest first"
+    assert bt.sid(folder) == pid and bt.find(pid, root) == folder, "project id wrong"
+    assert bt.find(os.path.basename(b)[:-6], root) == folder, "a thread's own id does not find its project"
+    s = bt.Session(folder)
+    s.poll()
+    ev = s.events()
+    assert len({e["i"] for e in ev}) == len(ev), "event ids collide across threads"
+    assert [e["x"] for e in ev if e["k"] == "u"] == ["fix the audit", "move to the server"], "a thread's prompt is missing"
+    lanes = {e["sa"]: e["sl"] for e in ev if e.get("sa") is not None}
+    assert sorted(lanes.values()) == ["Lane A", "Lane B"] and len(lanes) == 2, f"lanes wrong: {lanes}"
+    spawns = sorted(e["sp"] for e in ev if "sp" in e)
+    assert spawns == sorted(lanes), "a spawn step points at the wrong lane"
+    info = s.info()
+    assert info["id"] == pid and info["projects"] and info["threads"] == 2, f"info wrong: {info}"
+    assert s.summary()["state"] == "work", "a project with a running thread should be working"
+
 
 def check_windows():
     """Paths as Claude Code writes them on Windows, and UTF-8 on every text file the code opens

@@ -830,7 +830,9 @@ function connect(){if(es)es.close();link="pending";linkUI();
   es=new EventSource("/events"+(pin?"?session="+encodeURIComponent(pin):""));
   es.onopen=()=>{link="sse";linkUI()};
   es.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(_){return}lastSync=Date.now();
-    let reset=!!d.reset;if(d.session){if(!session||session.id!==d.session.id)reset=true;session=d.session}
+    let reset=!!d.reset;if(d.session){if(!session||session.id!==d.session.id)reset=true;session=d.session;
+      // a pinned thread of a Projects project comes back as the whole project: pin the project instead
+      if(d.reset&&pin&&d.session.id!==pin){pin=d.session.id;history.replaceState(null,"","?session="+encodeURIComponent(pin));fleetSig="";fleetApply?.()}}
     if(!Array.isArray(d.ev))return;if(reset&&mode!=="live"){mode="live";playing=false;clearTimeout(tm)}ingest(d.ev,reset)};
   es.onerror=()=>{link=es.readyState===2?"snapshot":"pending";linkUI()}}
 async function hosted(){let t=0;while(!window.claude?.use&&t<50){await new Promise(r=>setTimeout(r,200));t++}

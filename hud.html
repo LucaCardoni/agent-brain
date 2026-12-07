@@ -49,21 +49,35 @@ body{padding-bottom:24px}
 #ldot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--dim);margin-right:6px;vertical-align:1px}
 #ldot.live{background:var(--au);animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
-/* fleet tabs */
-#tabs{display:flex;padding:0 18px;border-bottom:1px solid var(--ln);overflow-x:auto;scrollbar-width:none}
-#tabs::-webkit-scrollbar{display:none}
-.tab{flex:0 0 auto;text-align:left;padding:6px 18px 7px 0;margin-right:14px;max-width:230px;border-bottom:2px solid transparent;opacity:.55;transition:opacity .2s}
-.tab:hover{opacity:.85}.tab.sel{opacity:1;border-bottom-color:var(--au)}
-.tab .a{display:block;font-size:9px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
-.tab .b{display:block;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tab i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--ln2);margin-left:6px;vertical-align:1px}
-.tab i.busy{background:var(--au);box-shadow:0 0 7px var(--au);animation:pulse 1.4s ease-in-out infinite}.tab i.wait{background:none;box-shadow:inset 0 0 0 1px var(--tx)}.tab i.ask{background:#fff;animation:pulse 1.1s ease-in-out infinite}
-.tab .x{position:absolute;right:2px;top:4px;width:14px;height:14px;line-height:13px;text-align:center;font-size:12px;color:var(--dim);opacity:0;transition:opacity .15s,color .15s}
+/* session bar: the auto chip, a scrolling row of session tabs, and a menu with every session */
+#tabs{display:flex;align-items:stretch;border-bottom:1px solid var(--ln);position:relative;z-index:30;background:#070605}
+#tabl{flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none;padding-left:14px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 30px),transparent)}
+#tabl::-webkit-scrollbar{display:none}
+.tab,.chip{flex:0 0 auto;text-align:left;padding:6px 20px 7px 0;margin-right:12px;max-width:240px;border-bottom:2px solid transparent;opacity:.55;transition:opacity .2s,border-color .2s;position:relative}
+.tab:hover,.chip:hover{opacity:.9}.tab.sel{opacity:1;border-bottom-color:var(--au)}.tab.fol{opacity:1;border-bottom-color:#f0b44a55}
+.chip{padding-left:18px;padding-right:16px;margin:0;border-right:1px solid var(--ln);min-width:0}.chip.on{opacity:1}
+.chip .b{color:var(--mid)}.chip.on .a{color:var(--au)}
+#fmore{border-right:0;border-left:1px solid var(--ln);padding-left:14px;padding-right:18px;opacity:.7}#fmore.on{opacity:1}
+.tab .a,.chip .a{display:block;font-size:9px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab .a em{font-style:normal;margin-left:6px;color:var(--dim)}.tab.st-busy .a em{color:var(--au)}.tab.st-ask .a em{color:#fff}.tab.st-wait .a em{color:#8fc4ff}
+.tab .b,.chip .b{display:block;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab i,.fr i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--ln2);margin-right:6px;vertical-align:1px}
+i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pulse 1.4s ease-in-out infinite}i.wait{background:none!important;box-shadow:inset 0 0 0 1px #8fc4ff}i.ask{background:#fff!important;animation:pulse 1.1s ease-in-out infinite}
+.tab .x{position:absolute;right:3px;top:5px;width:14px;height:14px;line-height:13px;text-align:center;font-size:12px;color:var(--dim);opacity:0;transition:opacity .15s,color .15s}
 .tab:hover .x{opacity:1}.tab .x:hover{color:var(--au)}
-.tab.hid{opacity:.4;font-style:normal}.tab.hid:hover{opacity:.8}
-.tab.ping .b{color:var(--au);text-shadow:0 0 10px #f0b44a99}.tab{position:relative}
-.tab.ping:after{content:"";position:absolute;left:0;right:18px;bottom:-2px;height:2px;background:linear-gradient(90deg,transparent,var(--au),transparent);animation:sweep .9s ease-out}
+.tab.ping .b{color:var(--au);text-shadow:0 0 10px #f0b44a99}
+.tab.ping:after{content:"";position:absolute;left:0;right:20px;bottom:-2px;height:2px;background:linear-gradient(90deg,transparent,var(--au),transparent);animation:sweep .9s ease-out}
 @keyframes sweep{from{transform:scaleX(0);opacity:1}to{transform:scaleX(1);opacity:0}}
+#fmenu{position:absolute;right:8px;top:calc(100% + 4px);width:min(440px,94vw);max-height:62vh;overflow:auto;background:#0c0a08f7;border:1px solid var(--ln2);box-shadow:0 14px 40px #000c;padding:4px 0;z-index:45}
+#fmenu[hidden]{display:none}
+#fmenu .g{padding:8px 14px 4px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.fr{display:flex;align-items:center}.fr:hover{background:#15110d}.fr.sel .t{color:var(--au)}.fr.h{opacity:.5}.fr.h:hover{opacity:.85}
+.fr .fo{flex:1;min-width:0;text-align:left;padding:5px 8px 5px 14px}
+.fr .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .m{display:block;font-size:9px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .tg{flex:0 0 auto;margin-right:12px;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);border:1px solid var(--ln2);padding:2px 7px}
+.fr .tg:hover{color:var(--tx);border-color:var(--dim)}
 /* stage */
 #stage{position:relative;height:clamp(380px,60vh,660px);border-bottom:1px solid var(--ln);overflow:hidden}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
@@ -129,6 +143,18 @@ body{padding-bottom:24px}
 #ctl button{padding:3px 8px;border:1px solid var(--ln2);color:var(--mid)}
 #ctl button:hover{color:var(--tx);border-color:var(--dim)}
 #ctl button.on{color:var(--au);border-color:var(--au)}
+#prompt{position:relative}
+#sets{position:absolute;right:18px;bottom:calc(100% + 6px);width:290px;background:#0c0a08f5;border:1px solid var(--ln2);box-shadow:0 14px 40px #000c;padding:10px 14px 12px;z-index:45;font-size:10.5px}
+#sets[hidden]{display:none}
+#sets .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--au)}
+#sets .sh button{color:var(--dim);font-size:13px}#sets .sh button:hover{color:var(--tx)}
+#sets .g{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:10px 0 4px;border-top:1px solid var(--ln);padding-top:8px}
+#sets label{display:block;margin:6px 0;color:var(--mid)}
+#sets label .r{display:flex;justify-content:space-between}#sets output{color:var(--tx)}
+#sets input[type=range]{width:100%;accent-color:var(--au);margin-top:3px}
+#sets label.ck{display:flex;gap:8px;align-items:center}#sets input[type=checkbox]{accent-color:var(--au)}
+#sets select{width:100%;margin-top:3px;padding:3px 4px;border:1px solid var(--ln2);background:#070605}
+#sets .ft{margin-top:10px;display:flex;justify-content:flex-end}#sets .ft button{color:var(--dim);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--ln2);padding:3px 8px}#sets .ft button:hover{color:var(--tx)}
 /* panels: console modules with a lit corner, a status lamp and a dashed header rule */
 #grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .p{border-right:1px solid var(--ln);border-bottom:1px solid var(--ln);padding:10px 14px 12px;min-height:168px;overflow:hidden;min-width:0;position:relative;background:linear-gradient(180deg,#0b0907,transparent 40%)}
@@ -230,7 +256,9 @@ body{padding-bottom:24px}
   </div>
   <canvas id="radar" aria-label="Fleet radar: one blip per session, nearer the centre the more recently it was active"></canvas>
 </header>
-<nav id="tabs"></nav>
+<nav id="tabs" aria-label="Sessions"><button class="chip" id="fauto" data-id="" title="Follow whichever session is most recently active"><span class="a">auto</span><span class="b" id="fautob">—</span></button>
+  <div id="tabl"></div><button class="chip" id="fmore" aria-expanded="false" aria-controls="fmenu" title="Every session, including hidden and older ones"><span class="a">sessions</span><span class="b" id="fmoreb">all ▾</span></button>
+  <div id="fmenu" hidden></div></nav>
 <main id="stage">
   <canvas id="cv" aria-label="Trace of tool calls: inputs on the left, steps on the center spine, outputs on the right"></canvas>
   <div id="vig"></div><div id="grain"></div>
@@ -243,7 +271,20 @@ body{padding-bottom:24px}
   <div id="card"></div>
 </main>
 <div id="prompt"><span class="p1">claude</span><span class="p2" id="ptitle"># —</span><span id="st" role="status"></span>
-  <div id="ctl"><button id="prev" title="Previous event (←)">◂</button><button id="next" title="Next event (→)">▸</button><button id="play" title="Replay (space)">replay</button><button id="spd" title="Replay speed">2×</button><button id="live" class="on" title="Follow live (L)">live</button><button id="v3b" title="Switch between 3D and 2D (V)">3D</button></div></div>
+  <div id="ctl"><button id="prev" title="Previous event (←)">◂</button><button id="next" title="Next event (→)">▸</button><button id="play" title="Replay (space)">replay</button><button id="spd" title="Replay speed">2×</button><button id="live" class="on" title="Follow live (L)">live</button><button id="v3b" title="Switch between 3D and 2D (V)">3D</button><button id="setb" title="Settings" aria-expanded="false" aria-controls="sets">⚙</button></div>
+  <div id="sets" hidden role="dialog" aria-label="Settings">
+    <div class="sh"><span>settings</span><button id="setx" title="Close (Esc)">×</button></div>
+    <div class="g" style="border:0;margin-top:0;padding-top:0">3D trace</div>
+    <label><span class="r">history<output id="o-hist"></output></span><input type="range" data-k="hist" min="10" max="300" step="5"></label>
+    <label><span class="r">step spacing<output id="o-gap"></output></span><input type="range" data-k="gap" min="16" max="80" step="2"></label>
+    <label><span class="r">fog<output id="o-fog"></output></span><input type="range" data-k="fog" min="0.5" max="3" step="0.1"></label>
+    <div class="g">trace</div>
+    <label class="ck"><input type="checkbox" data-k="lanes">subagents in their own lanes</label>
+    <div class="g">session tabs</div>
+    <label>show sessions active in the last<select data-k="quiet"><option value="900">15 minutes</option><option value="3600">hour</option><option value="10800">3 hours</option></select></label>
+    <label>order<select data-k="order"><option value="recent">most recently active first</option><option value="need">waiting on you first</option></select></label>
+    <div class="ft"><button id="setr">reset to defaults</button></div>
+  </div></div>
 <section id="obj" hidden aria-label="The agent's to-do list">
   <div class="oh"><span><b>10</b>mission objectives</span><span id="otitle"></span><span id="ostat"></span></div>
   <div id="otrack"></div>
@@ -273,6 +314,10 @@ const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MONO=getComputedStyle(document.documentElement).getPropertyValue("--mono");
 const COL={read:"#c98a5a",write:"#f0b44a",shell:"#e9d9bd",agent:"#e07a5f",browser:"#b39b78",plan:"#6b5c4c",ask:"#ffffff",u:"#eee2cd",th:"#6f5d4a",say:"#d8b98c",err:"#ff5a4a"};
 const CATS=["read","write","shell","agent","browser","plan","ask"];
+// ---------- settings (kept per browser) ----------
+const SET_DEF={hist:60,gap:34,fog:1,lanes:true,quiet:10800,order:"recent"};
+let SET=(()=>{try{const v=JSON.parse(localStorage.getItem("ab-settings")||"{}");return{...SET_DEF,...(v&&typeof v==="object"?v:{})}}catch(_){return{...SET_DEF}}})();
+function setSave(){try{localStorage.setItem("ab-settings",JSON.stringify(SET))}catch(_){}}
 const col=e=>e.k==="tc"?(e.ok===false?COL.err:COL[e.cat]||COL.read):COL[e.k]||COL.say;
 const fmt=n=>n>=1e6?(n/1e6).toFixed(2)+"M":n>=1000?(n/1000).toFixed(1)+"k":String(n|0);
 const tms=e=>Date.parse(e.t)||0;
@@ -321,9 +366,10 @@ const bez=(l,t,o)=>{const u=1-t;return[u*u*u*l.x0+3*u*u*t*l.c1x+3*u*t*t*l.c2x+t*
 function rebuild(){
   if(!W||!H)return;const c=ci(),narrow=W<760;
   const top=58,bot=H-86,mid=(top+bot)/2,sx=W*.5,step=narrow?18:15;
-  const M=Math.max(6,Math.min(44,Math.floor((bot-top)/step)));
+  // 2D fits as many steps as the height allows; 3D shows the history set in settings (plus a few upcoming in replay)
+  const M=V3?SET.hist+11:Math.max(6,Math.min(44,Math.floor((bot-top)/step)));
   // the current step sits at 60% height: older steps above it, upcoming ones (in replay) dim below
-  const before=Math.floor(M*.6),gap=(bot-top)/M;
+  const before=V3?SET.hist:Math.floor(M*.6),gap=(bot-top)/M;
   const picked=[];if(c>=0)for(let j=c;j>=0&&picked.length<=before;j--){if(E[j].k==="th"&&j!==c)continue;picked.push(j)}
   picked.reverse();
   const after=[];for(let j=c+1;j<E.length&&after.length<M-before-1;j++){if(E[j].k!=="th")after.push(j)}
@@ -331,6 +377,13 @@ function rebuild(){
     .concat(after.map((j,k)=>({j,e:E[j],y:top+(before+1+k+.5)*gap,end:null,fut:true})));
   const cy=top+(before+.5)*gap,lmid=(mid+cy)/2;
   const lx=narrow?W*.27:Math.max(150,W*.2),rx=W-lx,font=narrow?9:10,lh=narrow?12:13.5;
+  // subagents run in lanes beside the spine, alternating sides; a lane branches off at its spawning step
+  const sas=SET.lanes?[...new Set(nodes.filter(n=>n.e.sa!=null).map(n=>n.e.sa))].sort((a,b)=>a-b):[];
+  const lw=Math.max(10,Math.min(26,(sx-lx)*.5/Math.max(1,Math.ceil(sas.length/2))));
+  const lanes=new Map(sas.map((sa,k)=>[sa,{k,x:sx+(k%2?-1:1)*lw*(1+(k>>1)),l:"",first:null,last:null,spawn:null}]));
+  nodes.forEach(n=>{const ln=n.e.sa!=null?lanes.get(n.e.sa):null;n.x=ln?ln.x:sx;
+    if(ln){if(n.e.sl)ln.l=n.e.sl;if(!ln.first)ln.first=n;ln.last=n}
+    if(n.e.sp!=null&&lanes.has(n.e.sp))lanes.get(n.e.sp).spawn=n});
   const maxL=Math.floor((bot-top+60)/lh);
   const side=s=>{const m=new Map();nodes.forEach((n,k)=>{if(n.end&&n.end.s===s){const v=m.get(n.end.key);if(v)v.last=k;else m.set(n.end.key,{key:n.end.key,first:k,last:k,cur:false})}});
     let arr=[...m.values()];if(arr.length>maxL)arr=arr.sort((a,b)=>b.last-a.last).slice(0,maxL);arr.sort((a,b)=>a.first-b.first);
@@ -338,11 +391,11 @@ function rebuild(){
   const Ls=side("L"),Rs=side("R"),links=[];
   nodes.forEach((n,k)=>{if(!n.end)return;const lab=(n.end.s==="L"?Ls:Rs).get(n.end.key);if(!lab)return;
     const isCur=n.j===c;if(isCur)lab.cur=true;
-    const L=n.end.s==="L"?{x0:lx,y0:lab.y,x1:sx-4,y1:n.y}:{x0:sx+4,y0:n.y,x1:rx,y1:lab.y};
+    const L=n.end.s==="L"?{x0:lx,y0:lab.y,x1:n.x-4,y1:n.y}:{x0:n.x+4,y0:n.y,x1:rx,y1:lab.y};
     L.c1x=L.x0+(L.x1-L.x0)*.5;L.c2x=L.x1-(L.x1-L.x0)*.42;L.col=col(n.e);L.cur=isCur;L.age=n.age;L.j=n.j;L.key=n.end.key;L.s=n.end.s;links.push(L)});
   // crossfade from the previous picture when the step changes (not on the first paint or a resize)
   if(!V3&&scene&&scene.c!==c){pg.setTransform(1,0,0,1,0,0);pg.clearRect(0,0,prevC.width,prevC.height);pg.drawImage(cache,0,0);fadeT0=performance.now();fadeMs=playing?Math.min(260,900/speed*.7):260}
-  const old=scene;scene={c,nodes,links,Ls,Rs,lx,rx,sx,top,bot,mid,gap,font,narrow,M,cy};
+  const old=scene;scene={c,nodes,links,Ls,Rs,lx,rx,sx,top,bot,mid,gap,font,narrow,M,cy,lanes,cx:(nodes.find(n=>n.j===c)||{x:sx}).x};
   if(V3)fly3(old);else paint();if(mouse)hoverAt(mouse.x,mouse.y);startLoop();
 }
 function paint(){
@@ -365,15 +418,23 @@ function paint(){
     for(let k=0;k<n;k++){const o=(k-(n-1)/2)*spread;x.globalAlpha=base*(1-Math.abs(k-(n-1)/2)/n*.9);
       x.beginPath();x.moveTo(l.x0,l.y0);x.bezierCurveTo(l.c1x,l.y0+o*4,l.c2x,l.y1+o*4,l.x1,l.y1);x.stroke()}}
   x.globalCompositeOperation="source-over";
+  // subagent lanes: a branch off the spine at the spawning step, the lane's own rail, its name alongside
+  x.font=`${s.font-1}px ${MONO}`;x.textBaseline="middle";x.textAlign="left";
+  for(const ln of s.lanes.values()){if(!ln.first)continue;const y1=ln.first.y,y0=ln.spawn?ln.spawn.y:Math.max(s.top-20,y1-40);
+    x.strokeStyle=COL.agent;x.lineWidth=1;x.globalAlpha=.6;x.beginPath();
+    if(ln.spawn){x.moveTo(s.sx,y0);x.bezierCurveTo(s.sx,y0+(y1-y0)*.6,ln.x,y0+(y1-y0)*.4,ln.x,y1)}else{x.setLineDash([2,3]);x.moveTo(ln.x,y0);x.lineTo(ln.x,y1);x.stroke();x.setLineDash([]);x.beginPath();x.moveTo(ln.x,y1)}
+    x.lineTo(ln.x,ln.last.y);x.stroke();
+    const room=Math.max(ln.last.y-y1,60),t=clip("⤷ "+ln.l,Math.max(8,Math.floor(room/(s.font*.62))));
+    x.save();x.translate(ln.x+(ln.k%2?-5:5),y1+3);x.rotate(Math.PI/2);x.globalAlpha=.9;x.fillStyle=COL.agent;x.textBaseline=ln.k%2?"bottom":"top";x.fillText(t,0,0);x.restore()}
   // nodes
   for(const n of s.nodes){const e=n.e;x.globalAlpha=n.j===s.c?0:n.fut?.3:.95;
-    if(e.sa!=null){x.strokeStyle=COL.agent;x.lineWidth=1;x.strokeRect(s.sx-2.5,n.y-2.5,5,5)}
-    else if(e.k==="th"){x.fillStyle=COL.th;x.fillRect(s.sx-1,n.y-1,2,2)}
-    else{x.fillStyle=col(e);x.fillRect(s.sx-1.5,n.y-1.5,3,3)}}
+    if(e.sa!=null){if(e.k!=="th"){x.fillStyle=col(e);x.fillRect(n.x-1.5,n.y-1.5,3,3)}x.strokeStyle=COL.agent;x.lineWidth=1;x.strokeRect(n.x-3,n.y-3,6,6)}
+    else if(e.k==="th"){x.fillStyle=COL.th;x.fillRect(n.x-1,n.y-1,2,2)}
+    else{x.fillStyle=col(e);x.fillRect(n.x-1.5,n.y-1.5,3,3)}}
   // current step: a faint gold horizon
   const cn=s.nodes.find(n=>n.j===s.c);
-  if(cn){const gr=x.createLinearGradient(s.sx-W*.32,0,s.sx+W*.32,0);gr.addColorStop(0,"#f0b44a00");gr.addColorStop(.5,"#f0b44a55");gr.addColorStop(1,"#f0b44a00");
-    x.globalAlpha=1;x.strokeStyle=gr;x.lineWidth=.8;x.beginPath();x.moveTo(s.sx-W*.32,cn.y);x.lineTo(s.sx+W*.32,cn.y);x.stroke()}
+  if(cn){const gr=x.createLinearGradient(s.cx-W*.32,0,s.cx+W*.32,0);gr.addColorStop(0,"#f0b44a00");gr.addColorStop(.5,"#f0b44a55");gr.addColorStop(1,"#f0b44a00");
+    x.globalAlpha=1;x.strokeStyle=gr;x.lineWidth=.8;x.beginPath();x.moveTo(s.cx-W*.32,cn.y);x.lineTo(s.cx+W*.32,cn.y);x.stroke()}
   // glow: a blurred half-size copy of the fibers added back on top (once per step, not per frame)
   if(FILTER&&!s.narrow){bg.setTransform(1,0,0,1,0,0);bg.clearRect(0,0,bloom.width,bloom.height);bg.filter="blur(5px)";bg.drawImage(cache,0,0,bloom.width,bloom.height);bg.filter="none";
     x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation="lighter";x.globalAlpha=.75;x.drawImage(bloom,0,0,cache.width,cache.height);
@@ -404,7 +465,7 @@ const eegC=$("#eeg"),eg=eegC.getContext("2d");
 // an event: energy up, a shockwave from the current step, a spike on the heartbeat trace
 function kick(n){energy=Math.min(1.6,energy+.3+.1*Math.min(5,n));const amp=Math.min(1.15,.75+.08*n);
   for(let k=0;k<QRS.length;k++)eq[k]=(eq[k]||0)+QRS[k]*amp;
-  const cn=scene&&scene.nodes.find(x=>x.j===scene.c);if(cn)rings.push({t0:performance.now(),y:cn.y});if(rings.length>6)rings.shift();
+  const cn=scene&&scene.nodes.find(x=>x.j===scene.c);if(cn)rings.push({t0:performance.now(),y:cn.y,x:cn.x});if(rings.length>6)rings.shift();
   const fl=$("#lt-feed");fl.classList.add("flash");clearTimeout(fl._t);fl._t=setTimeout(()=>fl.classList.remove("flash"),200);startLoop()}
 let mkLast=null;
 function curState(){return mode==="live"?(TS?TS.s:"idle"):playing?"work":"idle"}
@@ -435,7 +496,8 @@ function drawFrame(now){
   g.drawImage(cache,0,0);g.globalAlpha=1;g.setTransform(DPR,0,0,DPR,0,0);
   g.globalCompositeOperation="lighter";
   // core glow in the state's colour: amber working, ice blue on your turn, white while asking
-  let gr=g.createRadialGradient(scene.sx,cy,0,scene.sx,cy,Math.max(W,H)*.45);
+  const cx=cn?cn.x:scene.sx;
+  let gr=g.createRadialGradient(cx,cy,0,cx,cy,Math.max(W,H)*.45);
   gr.addColorStop(0,rgba(tint,.05+.09*energy+.035*breath));gr.addColorStop(.35,rgba(tint,.02+.03*energy));gr.addColorStop(1,rgba(tint,0));
   g.fillStyle=gr;g.fillRect(0,0,W,H);
   // a slow scan band sweeping down the stage
@@ -461,21 +523,21 @@ function drawFrame(now){
     const e=p.t*p.t*(3-2*p.t),o=p.o*Math.sin(Math.PI*e);
     for(let q=0;q<3;q++){const[x,y]=bez(p.l,Math.max(0,e-q*.012),o/4);g.globalAlpha=p.a*(1-q*.32);g.fillStyle=q?p.l.col:"#fff4dc";g.fillRect(x-(q?.6:1),y-(q?.6:1),q?1.2:2,q?1.2:2)}}
   // shockwaves: a ring and a horizon flash from the step that just arrived
-  for(let k=rings.length-1;k>=0;k--){const r=rings[k],p=Math.max(0,(now-r.t0)/1100);if(p>=1){rings.splice(k,1);continue}const e=1-(1-p)**3,hw=e*W*.45;
-    g.globalAlpha=(1-p)*.85;g.strokeStyle=rgba(tint,1);g.lineWidth=.4+1.6*(1-p);g.beginPath();g.arc(scene.sx,r.y,6+e*120,0,7);g.stroke();
-    g.globalAlpha=(1-p)*(1-p)*.5;g.beginPath();g.arc(scene.sx,r.y,4+e*60,0,7);g.stroke();
-    gr=g.createLinearGradient(scene.sx-hw,0,scene.sx+hw,0);gr.addColorStop(0,rgba(tint,0));gr.addColorStop(.5,rgba(tint,1));gr.addColorStop(1,rgba(tint,0));
-    g.globalAlpha=(1-p)*.6;g.strokeStyle=gr;g.lineWidth=1.2;g.beginPath();g.moveTo(scene.sx-hw,r.y);g.lineTo(scene.sx+hw,r.y);g.stroke()}
+  for(let k=rings.length-1;k>=0;k--){const r=rings[k],p=Math.max(0,(now-r.t0)/1100);if(p>=1){rings.splice(k,1);continue}const e=1-(1-p)**3,hw=e*W*.45,rx=r.x??scene.sx;
+    g.globalAlpha=(1-p)*.85;g.strokeStyle=rgba(tint,1);g.lineWidth=.4+1.6*(1-p);g.beginPath();g.arc(rx,r.y,6+e*120,0,7);g.stroke();
+    g.globalAlpha=(1-p)*(1-p)*.5;g.beginPath();g.arc(rx,r.y,4+e*60,0,7);g.stroke();
+    gr=g.createLinearGradient(rx-hw,0,rx+hw,0);gr.addColorStop(0,rgba(tint,0));gr.addColorStop(.5,rgba(tint,1));gr.addColorStop(1,rgba(tint,0));
+    g.globalAlpha=(1-p)*.6;g.strokeStyle=gr;g.lineWidth=1.2;g.beginPath();g.moveTo(rx-hw,r.y);g.lineTo(rx+hw,r.y);g.stroke()}
   g.globalCompositeOperation="source-over";
   // the current step: a glowing core inside two counter-rotating reticles
   if(cn){const er=cn.e.ok===false,c=er?"255,90,74":tint,pul=RM?0:running?(Math.sin(now/300)+1)/2:breath*.6,r=17+pul*9+energy*6;
-    gr=g.createRadialGradient(scene.sx,cn.y,0,scene.sx,cn.y,r);gr.addColorStop(0,rgba(c,.6));gr.addColorStop(1,rgba(c,0));
-    g.globalAlpha=1;g.fillStyle=gr;g.beginPath();g.arc(scene.sx,cn.y,r,0,7);g.fill();
-    g.fillStyle=er?COL.err:st==="wait"?"#d6ebff":st==="ask"?"#ffffff":"#f0c15a";g.beginPath();g.arc(scene.sx,cn.y,4.2+pul*1.2,0,7);g.fill();
+    gr=g.createRadialGradient(cx,cn.y,0,cx,cn.y,r);gr.addColorStop(0,rgba(c,.6));gr.addColorStop(1,rgba(c,0));
+    g.globalAlpha=1;g.fillStyle=gr;g.beginPath();g.arc(cx,cn.y,r,0,7);g.fill();
+    g.fillStyle=er?COL.err:st==="wait"?"#d6ebff":st==="ask"?"#ffffff":"#f0c15a";g.beginPath();g.arc(cx,cn.y,4.2+pul*1.2,0,7);g.fill();
     if(!RM){const rot=now/(slow?2200:running?380:700);g.strokeStyle=rgba(c,1);g.lineWidth=1;
       for(const[rr,dir,len,al]of[[11,1,1.1,.85],[18,-1,.55,.55],[25,1,.25,.3]]){g.globalAlpha=al;
-        for(let q=0;q<2;q++){const a=rot*dir+q*Math.PI;g.beginPath();g.arc(scene.sx,cn.y,rr+(rr>11?energy*3:0),a,a+len);g.stroke()}}}}
-  if(hov&&hov.n){g.globalAlpha=.9;g.strokeStyle="#ffe2a8";g.lineWidth=1;g.strokeRect(scene.sx-6.5,hov.n.y-6.5,13,13)}
+        for(let q=0;q<2;q++){const a=rot*dir+q*Math.PI;g.beginPath();g.arc(cx,cn.y,rr+(rr>11?energy*3:0),a,a+len);g.stroke()}}}}
+  if(hov&&hov.n){g.globalAlpha=.9;g.strokeStyle="#ffe2a8";g.lineWidth=1;g.strokeRect(hov.n.x-6.5,hov.n.y-6.5,13,13)}
   g.globalAlpha=1;g.restore();
   drawEEG(dt,st,tint);drawVault(now,dt,tint);drawRadar(now,tint);tkStep(dt);
   const mk=Math.round(cy-40);if(mk!==mkLast){mkLast=mk;$("#mkl").style.top=$("#mkr").style.top=mk+"px"}
@@ -500,7 +562,8 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden){lastF=0;s
 // ---------- hover cards: a step on the spine, or an input/output label ----------
 let mouse=null;
 function hit(x,y){const s=scene;if(!s)return null;if(V3)return hit3(x,y);
-  if(Math.abs(x-s.sx)<28){let best=null;for(const n of s.nodes)if(!best||Math.abs(n.y-y)<Math.abs(best.y-y))best=n;
+  const tol=s.lanes.size?Math.max(6,Math.min(14,Math.abs([...s.lanes.values()][0].x-s.sx)/2)):28;
+  {let best=null;for(const n of s.nodes)if(Math.abs(n.x-x)<tol&&(!best||Math.abs(n.y-y)<Math.abs(best.y-y)))best=n;
     if(best&&Math.abs(best.y-y)<Math.max(6,s.gap/2))return{n:best,links:s.links.filter(l=>l.j===best.j)}}
   const lh=s.narrow?6:7,pick=(m,isL)=>{for(const v of m.values())if(Math.abs(v.y-y)<lh&&(isL?x<s.lx+8&&x>s.lx-240:x>s.rx-8&&x<s.rx+240))return v};
   const vL=pick(s.Ls,true),v=vL||pick(s.Rs,false);
@@ -519,7 +582,7 @@ function card(h,x,y,rewrite){const el=$("#card");if(!h){el.classList.remove("on"
   el.style.left=Math.min(r.width-cw-10,x+16)+"px";el.style.top=Math.max(8,Math.min(r.height-ch-30,y+14))+"px";el.classList.add("on")}
 cv.addEventListener("mousemove",ev=>{const r=cv.getBoundingClientRect();mouse={x:ev.clientX-r.left,y:ev.clientY-r.top};if(C3.drag){card(null);return}hoverAt(mouse.x,mouse.y)});
 cv.addEventListener("mouseleave",()=>{mouse=null;hov=null;card(null);cv.style.cursor="crosshair"});
-cv.addEventListener("click",ev=>{if(C3.moved){C3.moved=false;return}const r=cv.getBoundingClientRect(),h=hit(ev.clientX-r.left,ev.clientY-r.top);if(!h)return;
+cv.addEventListener("click",ev=>{if(C3.moved){C3.moved=false;return}if(performance.now()-popClosedAt<600)return;const r=cv.getBoundingClientRect(),h=hit(ev.clientX-r.left,ev.clientY-r.top);if(!h)return;
   if(h.n)manual(h.n.j);else{let last=-1;for(let j=0;j<=ci();j++){const en=ends(E[j]);if(en&&en.s===h.side&&en.key===h.v.key)last=j}if(last>=0)manual(last)}});
 
 // ---------- timeline (idle gaps over a minute fold to a fixed width) ----------
@@ -638,9 +701,18 @@ function turnState(){let last=null,ask=null,start=null;
   for(let j=E.length-1,n=0;j>=0&&n<600;j--,n++){const e=E[j];if(e.sa!=null)continue;last=last||e;
     if(!ask&&e.k==="tc"&&e.cat==="ask"&&e.ok===undefined)ask=e;if(e.k==="u"&&!e.fin){start=e;break}}
   if(!last)return null;
-  if(ask)return{s:"ask",t:tms(ask)};if(last.fin)return{s:"wait",t:tms(last)};
+  if(ask)return{s:"ask",t:tms(ask)};
+  if(last.fin){const lb=session?.projects?lanesBusy():null;return lb!=null?{s:"work",t:lb}:{s:"wait",t:tms(last)}}
   const lt=tms(E[E.length-1]);if(Date.now()-lt>600000)return{s:"idle",t:lt};
   return{s:"work",t:tms(start||E[0])}}
+// Projects sessions end their turn while background subagents carry on: it is only the operator's
+// turn once every subagent has handed back (or gone quiet for 10 minutes). Returns when the earliest
+// still-running one started, or null.
+function lanesBusy(){const L=new Map(),now=Date.now();
+  for(let j=Math.max(0,E.length-4000);j<E.length;j++){const e=E[j];
+    if(e.sp!=null&&!L.has(e.sp))L.set(e.sp,{t0:tms(e),t:tms(e),hb:false});
+    if(e.sa!=null){const l=L.get(e.sa)||{t0:tms(e),t:0,hb:false};l.t=Math.max(l.t,tms(e));if(isHB(e))l.hb=true;L.set(e.sa,l)}}
+  let t0=null;for(const l of L.values())if(!l.hb&&now-l.t<600000)t0=t0==null?l.t0:Math.min(t0,l.t0);return t0}
 // mission elapsed: since the session's first event, ticking live; the step's own time in replay
 function metUI(){const t0=E.length?tms(E[0]):0,c=ci(),tc=mode==="live"?Date.now():E[c]?tms(E[c]):t0;
   $("#clk").textContent=E.length?"T+"+hms(tc-t0):"T+00:00:00";
@@ -679,9 +751,24 @@ function tick(){clearTimeout(tm);if(!playing)return;if(cur>=E.length-1){playing=
   cur++;refresh();if(scene)for(const x of scene.links)if(x.cur)spawn(x,10,true);kick(1);tm=setTimeout(tick,900/speed)}
 $("#prev").onclick=()=>manual(ci()-1);$("#next").onclick=()=>manual(ci()+1);$("#play").onclick=play;$("#live").onclick=goLive;
 $("#spd").onclick=()=>{speed=speed>=8?1:speed*2;panelsSoon()};
-document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey)return;
+document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey||ev.target.closest?.("#sets"))return;
   if(ev.key==="ArrowRight")manual(ci()+1);else if(ev.key==="ArrowLeft")manual(ci()-1);
   else if(ev.key===" "&&!ev.target.closest("button")){ev.preventDefault();play()}else if(ev.key==="l"||ev.key==="L")goLive();else if(ev.key==="v"||ev.key==="V")setView(!V3)});
+
+// ---------- settings panel ----------
+const setsEl=$("#sets"),FMT={hist:v=>v+" steps",gap:v=>v,fog:v=>v<.85?"thick":v>1.6?"clear":"normal"};
+function setsSync(){for(const el of setsEl.querySelectorAll("[data-k]")){const k=el.dataset.k;
+    if(el.type==="checkbox")el.checked=!!SET[k];else el.value=String(SET[k]);const o=$("#o-"+k);if(o)o.textContent=FMT[k]?FMT[k](SET[k]):SET[k]}}
+function setsOpen(v){setsEl.hidden=!v;$("#setb").classList.toggle("on",v);$("#setb").setAttribute("aria-expanded",String(v));if(v)setsSync()}
+function setApply(k){if(k==="hist"||k==="gap"||k==="lanes"){G3=SET.gap;C3.zShift=0;rebuild()}
+  if(k==="quiet"||k==="order"){fleetSig="";fleetApply()}panelsSoon()}
+setsEl.addEventListener("input",ev=>{const el=ev.target.closest("[data-k]");if(!el)return;const k=el.dataset.k;
+  SET[k]=el.type==="checkbox"?el.checked:el.type==="range"||k==="quiet"?+el.value:el.value;setSave();setsSync();setApply(k)});
+$("#setb").onclick=()=>setsOpen(setsEl.hidden);$("#setx").onclick=()=>setsOpen(false);
+$("#setr").onclick=()=>{SET={...SET_DEF};setSave();setsSync();for(const k in SET_DEF)setApply(k)};
+let popClosedAt=0;
+addEventListener("mousedown",ev=>{if(!setsEl.hidden&&!ev.target.closest("#sets,#setb")){setsOpen(false);popClosedAt=performance.now()}});
+addEventListener("keydown",ev=>{if(ev.key==="Escape"){setsOpen(false);fmenuOpen(false)}});
 
 // ---------- link ----------
 function linkUI(){const live=link==="sse"||(link==="db"&&Date.now()-lastSync<600000);
@@ -720,30 +807,52 @@ function fleetStart(){const fs=new EventSource("/fleet");
   fs.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(_){return}const now=Date.now();
     for(const c of d.sessions||[]){const k=JSON.stringify(c.last)+c.calls;if(lastKey[c.id]!==undefined&&lastKey[c.id]!==k)pingAt[c.id]=now;lastKey[c.id]=k}
     fleetRaw=d;fleetApply()}}
-// dismissed tiles: hidden until the session is active again; kept per browser in localStorage
+// hidden sessions: off the bar until they do something new; kept per browser in localStorage
 let fleetRaw=null,DISM=(()=>{try{return JSON.parse(localStorage.getItem("ab-dismissed"))||{}}catch(_){return{}}})();
 function dismSave(){try{localStorage.setItem("ab-dismissed",JSON.stringify(DISM))}catch(_){}}
 function fleetApply(){const d=fleetRaw;if(!d)return;const now=Date.now()/1000;let ch=false;
   for(const[id,t]of Object.entries(DISM)){const c=(d.sessions||[]).find(c=>c.id===id);if((c&&c.active>t)||now-t>7*86400){delete DISM[id];ch=true}}
   if(ch)dismSave();const all=d.sessions||[],vis=all.filter(c=>!(c.id in DISM));
-  FLEET={...d,sessions:vis,hidden:all.length-vis.length};renderTabs(FLEET);lightsUI()}
-// dot: gold while working and recently active, a ring once it is the operator's turn, white while it asks something
-function renderTabs(d){const now=Date.now(),list=d.sessions||[],fol=list.find(c=>c.id===d.following);
-  const dot=c=>c.state==="ask"?"ask":c.state==="wait"?"wait":now/1000-c.active<15?"busy":"";
-  const needs=c=>c.state==="ask"||(c.state==="wait"&&now/1000-c.active<1800);
-  const nw=list.filter(c=>dot(c)==="busy").length,ny=list.filter(needs).length;
-  const items=[{id:"",a:`auto · ${nw} working`+(ny?` · ${ny} need you`:""),b:fol?fol.title:"waiting",dot:fol?dot(fol):"",sel:!pin,ping:false,tip:"Follow the most recently active session"}]
-    .concat(list.map((c,k)=>({id:c.id,a:`${String(k+1).padStart(2,"0")} · ${c.project||"session"}`,b:c.title,dot:dot(c),sel:pin===c.id,ping:now-(pingAt[c.id]||0)<1200,
-      tip:[c.title,c.project,c.branch,STATE[c.state],`${fmt(c.ctx||0)} ctx · ${c.calls|0} calls`].filter(Boolean).join(" · ")})));
-  const sig=JSON.stringify(items)+d.hidden;if(sig===fleetSig)return;fleetSig=sig;
-  $("#tabs").innerHTML=items.map(t=>`<button class="tab ${t.sel?"sel":""} ${t.ping?"ping":""}" data-id="${esc(t.id)}" title="${esc(t.tip)}"><span class="a">${esc(t.a)}<i class="${t.dot}"></i></span><span class="b">${esc(t.b)}</span>${t.id?`<span class="x" data-x="${esc(t.id)}" title="Dismiss until it is active again">×</span>`:""}</button>`).join("")
-    +(d.hidden?`<button class="tab hid" data-restore="1" title="Bring back the dismissed sessions"><span class="a">${d.hidden} dismissed</span><span class="b">show all</span></button>`:"")}
-$("#tabs").addEventListener("click",ev=>{
-  if(ev.target.closest("[data-restore]")){DISM={};dismSave();fleetSig="";fleetApply();return}
-  const x=ev.target.closest("[data-x]");if(x){const id=x.dataset.x,c=(fleetRaw?.sessions||[]).find(c=>c.id===id);DISM[id]=c?c.active:Date.now()/1000;dismSave();fleetSig="";
-    if(pin===id){pin=null;history.replaceState(null,"",location.pathname);connect()}fleetApply();return}
-  const t=ev.target.closest("[data-id]");if(!t)return;const id=t.dataset.id||null;if(id===pin)return;
-  pin=id;history.replaceState(null,"",pin?"?session="+encodeURIComponent(pin):location.pathname);fleetSig="";connect()});
+  FLEET={...d,sessions:vis,all};renderTabs(FLEET);lightsUI()}
+const age=s=>s<60?"now":s<3600?Math.floor(s/60)+"m":Math.floor(s/3600)+"h";
+// dot: gold while working, a blue ring on your turn, white while it asks you something
+function renderTabs(d){const now=Date.now()/1000,all=d.all||[];
+  const dot=c=>c.state==="ask"?"ask":c.state==="wait"?"wait":now-c.active<15?"busy":"";
+  const word=c=>({ask:"asking",wait:"your turn",busy:"working"})[dot(c)]||"quiet";
+  const needs=c=>c.state==="ask"||(c.state==="wait"&&now-c.active<1800);
+  const rank=c=>c.state==="ask"?0:needs(c)?1:dot(c)==="busy"?2:3;
+  let list=d.sessions.filter(c=>now-c.active<=SET.quiet||c.id===pin||c.id===d.following);
+  if(SET.order==="need")list=[...list].sort((a,b)=>rank(a)-rank(b)||b.active-a.active);
+  const onBar=new Set(list.map(c=>c.id)),off=all.filter(c=>!onBar.has(c.id));
+  const nw=d.sessions.filter(c=>dot(c)==="busy").length,ny=d.sessions.filter(needs).length;
+  const tabs=list.map(c=>({id:c.id,p:c.project||"session",t:c.title,dot:dot(c),w:word(c),ag:age(now-c.active),sel:pin===c.id,fol:!pin&&c.id===d.following,ping:Date.now()-(pingAt[c.id]||0)<1200,
+    tip:[c.title,c.project,c.branch,STATE[c.state],`${fmt(c.ctx||0)} ctx · ${c.calls|0} calls`].filter(Boolean).join(" · ")}));
+  const rows=[...all].sort((a,b)=>b.active-a.active).map(c=>({id:c.id,t:c.title,m:[c.project,word(c),age(now-c.active)+(age(now-c.active)==="now"?"":" ago"),c.branch].filter(Boolean).join(" · "),dot:dot(c),h:c.id in DISM,sel:pin===c.id||(!pin&&c.id===d.following)}));
+  const autoB=nw||ny?[nw?`${nw} working`:"",ny?`${ny} waiting on you`:""].filter(Boolean).join(" · "):"all quiet";
+  const sig=JSON.stringify([tabs,rows,autoB,!pin]);if(sig===fleetSig)return;fleetSig=sig;
+  $("#fauto").classList.toggle("on",!pin);$("#fautob").textContent=autoB;
+  $("#fmoreb").textContent=(off.length?`${off.length} more`:"all")+" ▾";
+  $("#tabl").innerHTML=tabs.map(t=>`<button class="tab st-${t.dot||"quiet"} ${t.sel?"sel":""} ${t.fol?"fol":""} ${t.ping?"ping":""}" data-id="${esc(t.id)}" title="${esc(t.tip)}${t.fol?" · followed automatically":""}"><span class="a"><i class="${t.dot}"></i>${esc(t.p)}<em>${esc(t.w)} · ${esc(t.ag)}</em></span><span class="b">${esc(t.t)}</span><span class="x" data-x="${esc(t.id)}" title="Hide from the bar until it does something new">×</span></button>`).join("")
+    ||`<span class="tab" style="opacity:.4"><span class="a">no recent sessions</span><span class="b">open the menu for older ones</span></span>`;
+  const row=r=>`<div class="fr ${r.h?"h":""} ${r.sel?"sel":""}"><button class="fo" data-id="${esc(r.id)}"><span class="t"><i class="${r.dot}"></i>${esc(r.t)}</span><span class="m">${esc(r.m)}</span></button>`
+    +`<button class="tg" ${r.h?`data-show="${esc(r.id)}" title="Put it back on the bar">show</button>`:`data-x="${esc(r.id)}" title="Hide from the bar until it does something new">hide</button>`}</div>`;
+  const shown=rows.filter(r=>!r.h),hid=rows.filter(r=>r.h);
+  $("#fmenu").innerHTML=(shown.length?`<div class="g">sessions · newest first${off.length-hid.length>0?` · ${off.length-hid.length} quiet too long for the bar`:""}</div>`+shown.map(row).join(""):"")
+    +(hid.length?`<div class="g">hidden · back on the bar when they do something new${hid.length>1?` · <button class="tg" data-showall="1" style="margin:0 0 0 6px">show all</button>`:""}</div>`+hid.map(row).join(""):"")
+    ||`<div class="g">no sessions in the last 3 hours</div>`;}
+const fmenu=$("#fmenu");
+function fmenuOpen(v){fmenu.hidden=!v;$("#fmore").classList.toggle("on",v);$("#fmore").setAttribute("aria-expanded",String(v))}
+function follow(id){if(id===pin)return;pin=id;history.replaceState(null,"",pin?"?session="+encodeURIComponent(pin):location.pathname);fleetSig="";connect();fleetApply()}
+$("#tabs").addEventListener("click",ev=>{const T=ev.target;
+  if(T.closest("#fmore")){fmenuOpen(fmenu.hidden);return}
+  if(T.closest("[data-showall]")){DISM={};dismSave();fleetSig="";fleetApply();return}
+  const sh=T.closest("[data-show]");if(sh){delete DISM[sh.dataset.show];dismSave();fleetSig="";fleetApply();return}
+  const x=T.closest("[data-x]");if(x){const id=x.dataset.x,c=(fleetRaw?.sessions||[]).find(c=>c.id===id);DISM[id]=c?c.active:Date.now()/1000;dismSave();fleetSig="";
+    if(pin===id)follow(null);else fleetApply();return}
+  const t=T.closest("[data-id]");if(!t)return;const id=t.dataset.id||null;
+  if(id&&id in DISM){delete DISM[id];dismSave()}if(t.closest("#fmenu"))fmenuOpen(false);follow(id)});
+$("#tabl").addEventListener("wheel",ev=>{const el=$("#tabl");if(Math.abs(ev.deltaY)>Math.abs(ev.deltaX)&&el.scrollWidth>el.clientWidth){el.scrollLeft+=ev.deltaY;ev.preventDefault()}},{passive:false});
+addEventListener("mousedown",ev=>{if(!fmenu.hidden&&!ev.target.closest("#fmenu,#fmore")){fmenuOpen(false);popClosedAt=performance.now()}});
 
 // the gold callout types itself out when the step changes
 let typeTm=0,typed="";
@@ -897,7 +1006,7 @@ function objectives(c){const e=planAt(c),sec=$("#obj");if(!e||!e.plan.length){se
 let V3=(()=>{try{return localStorage.getItem("ab-view")!=="2d"}catch(_){return true}})();
 const HOME3={x:0,y:-10,z:-170};
 const C3={yaw:-.3,pitch:.2,dist:1500,distT:500,tx:0,ty:-10,tz:-170,goal:{...HOME3},focus:null,mark:0,zShift:0,drag:null,moved:false},KEYS=new Set();
-const G3=34;let LX3=250,HY3=150,FLOOR3=-175;let stars3=null,P3=null;
+let G3=SET.gap,LX3=250,HY3=150,FLOOR3=-175;let stars3=null,P3=null;
 function setView(v){V3=v;try{localStorage.setItem("ab-view",v?"3d":"2d")}catch(_){}$("#v3b").textContent=v?"3D":"2D";$("#v3b").classList.toggle("on",v);
   $("#stage").classList.toggle("v3",v);if(v)C3.dist=Math.max(C3.dist,1100);fadeT0=0;rebuild()}
 function fly3(old){if(!old||!scene)return;const kc=scene.nodes.findIndex(n=>n.j===scene.c),kp=scene.nodes.findIndex(n=>n.j===old.c);
@@ -918,10 +1027,14 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
     const f=(KEYS.has("w")?1:0)-(KEYS.has("s")?1:0),r=(KEYS.has("d")?1:0)-(KEYS.has("a")?1:0),u=(KEYS.has("e")?1:0)-(KEYS.has("q")?1:0);
     G.x+=(K0.fx/hl*f+K0.rx*r)*v;G.z+=(K0.fz/hl*f+K0.rz*r)*v;G.y+=u*v;C.mark=now}
   const ez=RM?1:Math.min(1,dt*7);C.tx+=(C.goal.x-C.tx)*ez;C.ty+=(C.goal.y-C.ty)*ez;C.tz+=(C.goal.z-C.tz)*ez;
-  const K=cam3(),s0=K.F/C.dist;LX3=Math.max(190,Math.min(460,W*.25/s0));HY3=Math.max(120,Math.min(230,H*.3/s0));FLOOR3=-HY3-25;const fog=d=>Math.max(.05,Math.min(1,1.35-d/(C.dist+1400)));
+  const K=cam3(),s0=K.F/C.dist;LX3=Math.max(190,Math.min(460,W*.25/s0));HY3=Math.max(120,Math.min(230,H*.3/s0));FLOOR3=-HY3-25;
+  const reach=Math.max(1400,SET.hist*G3*.85)*SET.fog,fog=d=>Math.max(.05,Math.min(1,1.35-d/(C.dist+reach))),Z3=-Math.min(12000,Math.max(2400,SET.hist*G3+600));
   x.setTransform(DPR,0,0,DPR,0,0);x.globalAlpha=1;x.globalCompositeOperation="source-over";x.clearRect(0,0,W,H);
   const nodes=scene.nodes,kc=Math.max(0,nodes.findIndex(n=>n.j===scene.c)),kOf=new Map();
-  const npos=nodes.map((n,k)=>{kOf.set(n.j,k);const ph=n.j*.42;return[Math.sin(ph)*24,Math.cos(ph)*17,-(kc-k)*G3+C.zShift]});
+  // subagents fly in their own lanes either side of the main helix
+  const nl=scene.lanes.size,lsp=Math.min(56,(LX3-70)/Math.max(1,Math.ceil(nl/2))),lane3=ln=>(ln.k%2?-1:1)*(48+lsp*(ln.k>>1));
+  const npos=nodes.map((n,k)=>{kOf.set(n.j,k);const ph=n.j*.42,ln=n.e.sa!=null?scene.lanes.get(n.e.sa):null,r=ln?.4:1;
+    return[(ln?lane3(ln):0)+Math.sin(ph)*24*r,Math.cos(ph)*17*r-(ln?22:0),-(kc-k)*G3+C.zShift]});
   if(C.focus!=null){const k=kOf.get(C.focus);if(k==null)C.focus=null;else C.goal={x:npos[k][0],y:npos[k][1],z:npos[k][2]}}
   // glow where the tunnel vanishes, in the state's colour
   let gr;const vp=pj(K,0,0,-1900);
@@ -937,11 +1050,11 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
   // the station: a floor grid whose ties move with the steps, and a wall frame on each side
   const seg=(a,b,al)=>{const p=pj(K,a[0],a[1],a[2]),q=pj(K,b[0],b[1],b[2]);if(!p||!q)return;x.globalAlpha=al*fog((p[3]+q[3])/2);x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke()};
   x.strokeStyle=rgba(tint,1);x.lineWidth=1;
-  for(let gx=-900;gx<=900;gx+=90)for(let z=-2400;z<240;z+=330)seg([gx,FLOOR3,z],[gx,FLOOR3,Math.min(240,z+330)],gx===0?.16:.07);
+  for(let gx=-900;gx<=900;gx+=90)for(let z=Z3;z<240;z+=330)seg([gx,FLOOR3,z],[gx,FLOOR3,Math.min(240,z+330)],gx===0?.16:.07);
   const off=((C.zShift%(G3*2))+G3*2)%(G3*2);
-  for(let q=0;q<36;q++){const z=200-q*G3*2+off;for(let gx=-900;gx<900;gx+=300)seg([gx,FLOOR3,z],[gx+300,FLOOR3,z],.06)}
-  for(const wx of[-LX3-30,LX3+30]){for(const wy of[FLOOR3,-60,60,HY3+30])for(let z=-2400;z<200;z+=330)seg([wx,wy,z],[wx,wy,Math.min(200,z+330)],wy===HY3+30||wy===FLOOR3?.12:.05);
-    for(let q=0;q<18;q++){const z=200-q*G3*4+((C.zShift%(G3*4))+G3*4)%(G3*4);seg([wx,FLOOR3,z],[wx,HY3+30,z],.08)}}
+  for(let q=0,nq=Math.min(160,Math.ceil((200-Z3)/(G3*2)));q<nq;q++){const z=200-q*G3*2+off;for(let gx=-900;gx<900;gx+=300)seg([gx,FLOOR3,z],[gx+300,FLOOR3,z],.06)}
+  for(const wx of[-LX3-30,LX3+30]){for(const wy of[FLOOR3,-60,60,HY3+30])for(let z=Z3;z<200;z+=330)seg([wx,wy,z],[wx,wy,Math.min(200,z+330)],wy===HY3+30||wy===FLOOR3?.12:.05);
+    for(let q=0,nq=Math.min(80,Math.ceil((200-Z3)/(G3*4)));q<nq;q++){const z=200-q*G3*4+((C.zShift%(G3*4))+G3*4)%(G3*4);seg([wx,FLOOR3,z],[wx,HY3+30,z],.08)}}
   // input and output walls: where each label hangs
   const lab3=(v,sd)=>{const k=Math.min(nodes.length-1,v.last),z=(npos[k]?npos[k][2]:0)*.4-10,y=-(v.y-scene.mid)/((scene.bot-scene.top)||1)*2*HY3*.9;return[sd==="L"?-LX3:LX3,y,z]};
   const LP=new Map(),RP=new Map();scene.Ls.forEach(v=>LP.set(v.key,lab3(v,"L")));scene.Rs.forEach(v=>RP.set(v.key,lab3(v,"R")));
@@ -954,10 +1067,15 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
     for(let q=0;q<n;q++){const o=(q-(n-1)/2)*(l.cur?5:4);strand(l.P,o,(l.cur?.34:.05+.13*(1-l.age))*f*(1-Math.abs(q-(n-1)/2)/n*.8),l.cur?"#ffe2a8":l.col,l.cur?1:.7)}}
   if(hov&&hov.links)for(const l of hov.links)if(l.P)for(let q=0;q<5;q++)strand(l.P,(q-2)*4,.24,"#ffe2a8",.9);
   // the spine, with pulses running down it into the current step
-  const pn=npos.map(q=>pj(K,q[0],q[1],q[2]));x.strokeStyle=rgba(tint,1);x.lineWidth=1.2;
-  for(let k=1;k<pn.length;k++){const a=pn[k-1],b=pn[k];if(!a||!b)continue;x.globalAlpha=(nodes[k].fut?.12:.4)*fog(b[3]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
-  if(st!=="idle"&&kc>0&&!RM){const per=slow?3.4:1.3/(1+energy*.9),n=slow?1:3;
-    for(let q=0;q<n;q++){const f=(now/1000/per+q/n)%1,fk=f*kc,k0=Math.floor(fk),t=fk-k0,a=npos[k0],b=npos[Math.min(kc,k0+1)];
+  // one spine per lane: the main helix, and each subagent's rail branching off its spawning step
+  const pn=npos.map(q=>pj(K,q[0],q[1],q[2])),prevK=new Map();x.lineWidth=1.2;
+  for(let k=0;k<pn.length;k++){const ln=scene.lanes.get(nodes[k].e.sa),key=ln?nodes[k].e.sa:"m";let pk=prevK.get(key);prevK.set(key,k);
+    if(pk==null&&ln)pk=ln.spawn?kOf.get(ln.spawn.j):null;
+    const a=pk!=null&&pn[pk],b=pn[k];if(!a||!b)continue;
+    x.strokeStyle=ln?COL.agent:rgba(tint,1);x.globalAlpha=(nodes[k].fut?.12:ln?.55:.4)*fog(b[3]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
+  const path=[];for(let k=0;k<=kc&&k<nodes.length;k++)if(!scene.lanes.has(nodes[k].e.sa)||k===kc)path.push(k);
+  if(st!=="idle"&&path.length>1&&!RM){const per=slow?3.4:1.3/(1+energy*.9),n=slow?1:3,pl=path.length-1;
+    for(let q=0;q<n;q++){const f=(now/1000/per+q/n)%1,fk=f*pl,k0=Math.floor(fk),t=fk-k0,a=npos[path[k0]],b=npos[path[Math.min(pl,k0+1)]];
       const p=pj(K,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t);if(!p)continue;
       gr=x.createRadialGradient(p[0],p[1],0,p[0],p[1],9*p[2]/s0+3);gr.addColorStop(0,rgba(tint,.9*(.3+.7*f)));gr.addColorStop(1,rgba(tint,0));x.globalAlpha=1;x.fillStyle=gr;x.beginPath();x.arc(p[0],p[1],9*p[2]/s0+3,0,7);x.fill()}}
   // running stream and synapse sparks along the links, as in 2D
@@ -975,8 +1093,12 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
   const ord=pn.map((p,k)=>k).filter(k=>pn[k]).sort((a,b)=>pn[b][3]-pn[a][3]);
   for(const k of ord){const n=nodes[k],p=pn[k],e=n.e,f=fog(p[3]),r=Math.max(1,Math.min(6.5,2.8*p[2]/s0*(e.k==="th"?.5:1)));
     x.globalAlpha=(n.fut?.3:.95)*f;if(k===kc){P3.nodes.push({x:p[0],y:p[1],n});continue}
-    if(e.sa!=null){x.strokeStyle=COL.agent;x.lineWidth=1;x.strokeRect(p[0]-r,p[1]-r,r*2,r*2)}else{x.fillStyle=col(e);x.beginPath();x.arc(p[0],p[1],r,0,7);x.fill()}
+    if(e.sa!=null){if(e.k!=="th"){x.fillStyle=col(e);x.fillRect(p[0]-r*.6,p[1]-r*.6,r*1.2,r*1.2)}x.strokeStyle=COL.agent;x.lineWidth=1;x.strokeRect(p[0]-r,p[1]-r,r*2,r*2)}else{x.fillStyle=col(e);x.beginPath();x.arc(p[0],p[1],r,0,7);x.fill()}
     P3.nodes.push({x:p[0],y:p[1],n})}
+  // lane names, at the newest visible step of each subagent
+  x.textBaseline="bottom";x.textAlign="center";
+  for(const ln of scene.lanes.values()){const k=ln.last&&kOf.get(ln.last.j),p=k!=null&&pn[k];if(!p)continue;
+    x.font=`${Math.max(8,Math.min(11,10*p[2]/s0)).toFixed(1)}px ${MONO}`;x.globalAlpha=.9*fog(p[3]);x.fillStyle=COL.agent;x.fillText(clip("⤷ "+ln.l,22),p[0],p[1]-9)}
   // wall headers
   for(const[sd,t1,t2]of[["L","INPUTS","reads · prompts"],["R","OUTPUTS","writes · runs · agents"]]){const p=pj(K,sd==="L"?-LX3:LX3,HY3+48,-20);if(!p)continue;
     const L=sd==="L",bx=L?p[0]-128:p[0]+10,by=p[1]-20;if(bx<4||bx+118>W-4)continue;x.globalAlpha=.92;x.fillStyle="#0a0806";x.fillRect(bx,by,118,40);x.strokeStyle="#33291f";x.lineWidth=1;x.strokeRect(bx+.5,by+.5,117,39);

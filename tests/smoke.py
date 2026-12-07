@@ -71,6 +71,64 @@ def check_parsing(tmp):
     plans = [e for e in s.events() if e.get("plan")]
     assert [[x["s"] for x in e["plan"]] for e in plans] == [["a", "p"], ["d", "a"], ["d", "d"]], f"plans parsed wrong: {plans}"
     assert plans[0]["pt"] == "Fix it" and len(plans[0]["plan"][1]["t"]) <= 64, "plan title or clipping wrong"
+    check_projects(tmp)
+
+
+def check_projects(tmp):
+    """Projects sessions: relayed operator messages, posts to the project, unlabelled shell commands."""
+    import brain_trace as bt
+    path = os.path.join(tmp, "proj.jsonl")
+    cite = '<cited id="m1" author="user" at="x">check first</cited><cited id="m2" author="coordinator">plan</cited>'
+    recs = [
+        {"type": "user", "isMeta": True, "message": {"content": f'<relay from="coordinator" reason="spawn">{cite}</relay>'}},
+        {"type": "user", "message": {"content": '<wake reason="mention"><project><message from="human" author-id="u1" id="m1">check first</message>'
+                                                 '<message from="human" author-id="u1" id="m3">and &amp; go</message></project></wake>'}},
+        {"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "cd /x && git status --short && npm run test | tail -5"}},
+            {"type": "tool_use", "id": "b2", "name": "Bash", "input": {"command": "mkdir -p /t && cat > /t/rules.md <<'EOF'\nrm -rf /\nEOF"}},
+            {"type": "tool_use", "id": "s1", "name": "mcp__claude-code-remote__send_message", "input": {
+                "session_id": "@parent", "visibility": "posted_to_shared_channel", "live_status": "update", "message": "**Audit, 4 lanes**\n- x"}},
+            {"type": "tool_use", "id": "s2", "name": "mcp__claude-code-remote__send_message", "input": {
+                "session_id": "@parent", "visibility": "posted_to_shared_channel", "message": "All four lanes are done."}}]}},
+    ]
+    with open(path, "w") as f:
+        f.writelines(json.dumps(r) + "\n" for r in recs)
+    s = bt.Session(path)
+    s.poll()
+    ev = s.events()
+    assert [e["x"] for e in ev if e["k"] == "u"] == ["check first", "and & go"], f"relayed prompts wrong: {ev}"
+    assert [e["tg"] for e in ev if e.get("tool") == "Bash"] == ["git status · npm run", "write rules.md"], "shell gist wrong"
+    assert [e["tg"] for e in ev if e.get("tool") == "project.status"] == ["Audit, 4 lanes"], "status card not a plan step"
+    assert [e["x"] for e in ev if e["k"] == "say"] == ["All four lanes are done."], "project post not shown as a reply"
+    assert s.info()["title"] == "Audit, 4 lanes", f"title fallback wrong: {s.info()}"
+
+    # a turn that ends while a background subagent works: still working in Projects, your turn otherwise
+    for projects in (True, False):
+        path = os.path.join(tmp, f"lanes{int(projects)}.jsonl")
+        flag = {"projectsSession": True} if projects else {}
+        with open(path, "w") as f:
+            f.write(json.dumps({"type": "assistant", **flag, "message": {"stop_reason": "tool_use", "content": [
+                {"type": "tool_use", "id": "ag", "name": "Agent", "input": {"description": "Lane 1", "run_in_background": True}}]}}) + "\n")
+            f.write(json.dumps({"type": "user", **flag, "message": {"content": [{"type": "tool_result", "tool_use_id": "ag", "content": "started"}]}}) + "\n")
+            f.write(json.dumps({"type": "assistant", **flag, "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Lane 1 started."}]}}) + "\n")
+        sub = path[:-6] + "/subagents/agent-x"
+        os.makedirs(os.path.dirname(sub))
+        with open(sub + ".meta.json", "w") as f:
+            json.dump({"toolUseId": "ag", "description": "Lane 1"}, f)
+        with open(sub + ".jsonl", "w") as f:
+            f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
+                {"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": "/x/a.py"}}]}}) + "\n")
+        s = bt.Session(path)
+        s.poll()
+        want = "work" if projects else "wait"
+        assert s.state() == want, f"projects={projects}: state {s.state()} with a subagent running, want {want}"
+        assert s.info()["projects"] is projects, "projects flag wrong"
+        if projects:
+            with open(sub + ".jsonl", "a") as f:
+                f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
+                    {"type": "tool_use", "id": "h", "name": "SubagentHandback", "input": {}}]}}) + "\n")
+            s.poll()
+            assert s.state() == "wait", f"state {s.state()} after the subagent handed back"
 
 
 def main():

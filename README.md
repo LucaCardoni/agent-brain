@@ -22,9 +22,11 @@ command to run instead: `python3 livesrv.py --port 8932`.
 - **Followed session.** The page follows whichever session changed most recently, in any project.
   It switches only after the current one has been quiet for 20 s, so two busy sessions do not make
   it flicker. `?session=<id>` pins one session.
-- **Fleet strip.** One live tile per session active in the last 3 hours (up to 8), across all
-  projects. Click a tile to pin it; the Auto tile unpins. The × on a tile dismisses that session
-  until it is active again (kept in this browser); the "dismissed" tile brings them all back.
+- **Session bar.** One tab per session active recently, across all projects, each saying what it
+  is doing (working, your turn, asking) and how long ago. Auto, on the left, follows the most
+  recently active session (its tab gets a faint underline); click a tab to pin it. The × on a tab
+  hides it until it does something new. The sessions menu on the right lists every session from
+  the last 3 hours, including hidden ones (with a show button) and ones too quiet for the bar.
 - **Whose turn.** Each session shows whether Claude is working, waiting for you (its turn has ended
   or you interrupted it), or asking you something (a question or a plan to approve). The browser
   tab title carries the followed session's state, so a background tab shows when you are needed.
@@ -37,6 +39,15 @@ command to run instead: `python3 livesrv.py --port 8932`.
   to zoom. Double-click a step to pivot on it (the camera then rides along with that step), or
   empty space to reset. The 3D button or `V` switches back to the flat 2D view; the choice is
   remembered.
+- **Settings.** The ⚙ button: how many steps of history the 3D view shows (10 to 300, default 60),
+  the spacing between steps, fog, subagent lanes on or off, how recent a session must be to get a
+  tab, and tab order (most recent, or waiting on you first). Kept in this browser.
+- **Subagent lanes.** Each subagent runs on its own rail beside the main spine, branching off at
+  the step that spawned it and labelled with its task, in 2D and 3D.
+- **Projects sessions.** Sessions from the desktop app's Projects work too: the messages you post in
+  the project show as your prompts, the session's posts back as its replies, and its live status
+  card as a step and as the session's title. A Projects checkout named by a UUID is shown by its
+  repository's name.
 - **Mission objectives.** The agent's to-do list (the desktop app's task list, or the CLI's
   TodoWrite and task tools) as a track of stations: done, in progress, queued. It follows the
   timeline cursor, so replay shows how the plan moved. In 3D the active item floats above the
@@ -51,8 +62,8 @@ command to run instead: `python3 livesrv.py --port 8932`.
 
 ## Privacy
 
-Only these leave a transcript: tool names, a short target (file path, command description,
-query), timings, success or failure, token counts, the visible text of messages, the agent's
+Only these leave a transcript: tool names, a short target (file path, command description or,
+without one, the names of the programs the command runs, query), timings, success or failure, token counts, the visible text of messages, the agent's
 to-do items (clipped to 64 characters, with their status), and a marker where private reasoning
 happened. Never reasoning content, full tool inputs or tool outputs. The
 server binds to 127.0.0.1 only. From Obsidian vaults the page gets note titles, paths inside the

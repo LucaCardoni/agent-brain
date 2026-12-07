@@ -72,8 +72,10 @@ If a phone cannot connect, a firewall may be in the way (for ufw:
   to zoom. Double-click a step to pivot on it (the camera then rides along with that step), or
   empty space to reset. The 3D button or `V` switches back to the flat 2D view; the choice is
   remembered.
-  On a touch screen: drag to orbit, pinch to zoom, two fingers to pan, double-tap a step to pivot;
-  vertical swipes still scroll the page. The layout fits phones and tablets.
+  On a touch screen: one finger looks around in any direction, pinch zooms, two fingers move the
+  view, double-tap a step to pivot on it (empty space resets), and the +, − and ⟲ buttons zoom and
+  reset one-handed. The 3D view keeps every touch on it, so scroll the page from outside it. Drag a
+  finger along the timeline to scrub through the steps. The layout fits phones and tablets.
 - **Settings.** The ⚙ button: how many steps of history the 3D view shows (10 to 300, default 60),
   the spacing between steps, fog, subagent lanes on or off, how recent a session must be to get a
   tab, and tab order (most recent, or waiting on you first). Kept in this browser.

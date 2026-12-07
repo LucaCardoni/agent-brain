@@ -238,7 +238,7 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 .p canvas,.p svg{display:block;width:100%}
 .empty{color:var(--dim)}
 @media (max-width:1000px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}.p:nth-child(2n){border-right:0}.p:nth-child(4n+1),.p:nth-child(4n+3){border-right:1px solid var(--ln)}}
-@media (max-width:560px){#met{display:none}#top{grid-template-columns:1fr}#tkc{display:none}.rul{display:none}#grid{grid-template-columns:1fr}.p{border-right:0!important}#ovb{display:none}#stage{height:62vh}#ovr{top:24px;left:18px;right:auto;text-align:left}#top .sub{max-width:52vw}}
+@media (max-width:560px){#met{display:none}#top{grid-template-columns:1fr}#tkc{display:none}.rul{display:none}#grid{grid-template-columns:1fr}.p{border-right:0!important}#ovb{display:none}#stage{height:58vh}#ovr{top:24px;left:18px;right:auto;text-align:left}#top .sub{max-width:52vw}}
 /* phones: the control bar wraps onto its own rows; touch screens get finger-sized targets */
 @media (max-width:560px){#prompt{flex-wrap:wrap;row-gap:8px}#prompt .p2{flex:1 1 60%}#st{order:3}
   #ctl{order:4;flex:1 1 100%;flex-wrap:wrap}#ctl button{flex:1 1 auto}#top h1 em{display:none}
@@ -247,7 +247,15 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 @media (pointer:coarse){#ctl button{min-height:36px;min-width:40px;font-size:10.5px}.tab,.chip{padding-top:9px;padding-bottom:10px}
   .tab .x{opacity:.6;width:22px;height:22px;line-height:21px;top:2px}.fr .fo{padding-top:9px;padding-bottom:9px}.fr .tg{padding:7px 11px}
   #sets label{margin:10px 0}#sets input[type=range]{height:26px}#sets select{padding:7px 6px}#sets .sh button{font-size:18px;padding:0 6px}}
-#stage.v3 #cv,#vc{touch-action:pan-y}
+/* touch: the 3D view takes every gesture on it (scroll the page from anywhere else); the vault table
+   only takes sideways drags; the timeline scrubs under a finger */
+#stage.v3 #cv{touch-action:none}#vc{touch-action:pan-y}
+#tch{position:absolute;right:10px;bottom:34px;z-index:3;display:none;flex-direction:column;gap:6px}
+#tch button{width:42px;height:42px;border:1px solid var(--ln2);background:#0a0806d9;color:var(--mid);font-size:18px;line-height:1;border-radius:2px}
+#tch button:active{color:var(--au);border-color:var(--au);background:#1a130b}
+@media (pointer:coarse){#stage.v3 #tch{display:flex}#tl{height:30px;touch-action:none}
+  #hint3{display:block!important;left:18px;right:64px;top:46px;bottom:auto;white-space:normal;text-align:left;transition:opacity .8s}#hint3.gone{opacity:0}
+  #stage:not(.v3) #hint3{display:none!important}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -279,6 +287,7 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
   <div class="ov" id="ovl">trace</div><div class="ov" id="ovr">ctx —</div>
   <div class="ov" id="ovb"></div>
   <div id="call"></div>
+  <div id="tch" aria-label="View controls"><button id="tzi" title="Zoom in" aria-label="Zoom in">+</button><button id="tzo" title="Zoom out" aria-label="Zoom out">−</button><button id="tzr" title="Reset the view" aria-label="Reset the view">⟲</button></div>
   <div id="hint3">drag orbit · right-drag pan · WASD/QE fly · ctrl + wheel zoom · double-click a step to pivot on it, empty space to reset</div>
   <canvas id="tl" aria-label="Timeline: click to jump"></canvas>
   <div id="card"></div>
@@ -610,8 +619,14 @@ function drawTL(){const w=tl.clientWidth,h=tl.clientHeight;if(!w)return;tl.width
   for(let j=0;j<E.length;j++){const e=E[j],x=pad+pos[j]*span,hh=e.k==="u"?12:e.k==="tc"?8:e.k==="say"?6:3;
     tg.globalAlpha=j<=c?.85:.25;tg.fillStyle=col(e);tg.fillRect(Math.round(x),h-1-hh,1,hh)}
   if(c>=0&&pos[c]!=null){tg.globalAlpha=1;tg.fillStyle="#f0b44a";tg.fillRect(Math.round(pad+pos[c]*span)-1,0,2,h)}tg.globalAlpha=1}
-tl.addEventListener("click",ev=>{if(!pos.length)return;const r=tl.getBoundingClientRect(),p=(ev.clientX-r.left-18)/(r.width-36);
-  let lo=0,hi=pos.length-1;while(lo<hi){const m=(lo+hi)>>1;if(pos[m]<p)lo=m+1;else hi=m}manual(lo)});
+function tlAt(clientX){const r=tl.getBoundingClientRect(),p=(clientX-r.left-18)/(r.width-36);
+  let lo=0,hi=pos.length-1;while(lo<hi){const m=(lo+hi)>>1;if(pos[m]<p)lo=m+1;else hi=m}return lo}
+tl.addEventListener("click",ev=>{if(!pos.length)return;manual(tlAt(ev.clientX))});
+// a finger drags along the timeline to scrub through the steps
+let tlScrub=null;
+tl.addEventListener("pointerdown",ev=>{if(ev.pointerType!=="touch"||!pos.length)return;tlScrub=ev.pointerId;try{tl.setPointerCapture(ev.pointerId)}catch{}const j=tlAt(ev.clientX);if(j!==ci())manual(j)});
+tl.addEventListener("pointermove",ev=>{if(ev.pointerId!==tlScrub)return;const j=tlAt(ev.clientX);if(j!==ci())manual(j)});
+for(const t of["pointerup","pointercancel"])tl.addEventListener(t,ev=>{if(ev.pointerId===tlScrub)tlScrub=null});
 
 // ---------- panels (coalesced: at most ~6 renders a second) ----------
 let pTimer=0,pLast=0;
@@ -1186,24 +1201,35 @@ addEventListener("mouseup",()=>{C3.drag=null;$("#stage").classList.remove("drag"
 // still scroll the page; two fingers pinch to zoom and move together to pan; taps work as clicks
 const TP=new Map();let tPinch=null;
 const tPair=()=>{const[a,b]=[...TP.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
-cv.addEventListener("pointerdown",ev=>{if(ev.pointerType!=="touch"||!V3)return;TP.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+let tTap=null;  // the last tap, for double-tap
+cv.addEventListener("pointerdown",ev=>{if(ev.pointerType!=="touch"||!V3)return;TP.set(ev.pointerId,{x:ev.clientX,y:ev.clientY,t:performance.now(),x0:ev.clientX,y0:ev.clientY});hintGone();
   if(TP.size===1){C3.drag={x:ev.clientX,y:ev.clientY,lx:ev.clientX,ly:ev.clientY,yaw:C3.yaw,pitch:C3.pitch,pan:false};C3.moved=false}
   else if(TP.size===2){C3.drag=null;const q=tPair();tPinch={d:Math.max(20,q.d),dist:C3.distT,x:q.x,y:q.y};C3.moved=true}});
-cv.addEventListener("pointermove",ev=>{if(ev.pointerType!=="touch"||!TP.has(ev.pointerId))return;TP.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+cv.addEventListener("pointermove",ev=>{if(ev.pointerType!=="touch"||!TP.has(ev.pointerId))return;Object.assign(TP.get(ev.pointerId),{x:ev.clientX,y:ev.clientY});
   if(tPinch&&TP.size>=2){const q=tPair(),K=cam3(),w=C3.dist/K.F,mx=q.x-tPinch.x,my=q.y-tPinch.y,G=C3.goal;tPinch.x=q.x;tPinch.y=q.y;
     C3.distT=Math.max(110,Math.min(1800,tPinch.dist*tPinch.d/Math.max(20,q.d)));
     if(C3.focus!=null)C3.focus=null;G.x+=(-K.rx*mx+K.ux*my)*w;G.y+=K.uy*my*w;G.z+=(-K.rz*mx+K.uz*my)*w;C3.tx=G.x;C3.ty=G.y;C3.tz=G.z;C3.mark=performance.now();startLoop();return}
   const d=C3.drag;if(!d)return;const dx=ev.clientX-d.x,dy=ev.clientY-d.y;if(Math.abs(dx)+Math.abs(dy)>6){C3.moved=true;card(null)}
   C3.yaw=d.yaw-dx*.008;C3.pitch=Math.max(-.9,Math.min(1.45,d.pitch+dy*.006));startLoop()});
-const tEnd=ev=>{if(ev.pointerType!=="touch")return;TP.delete(ev.pointerId);if(TP.size<2)tPinch=null;
+const tEnd=ev=>{if(ev.pointerType!=="touch")return;const p=TP.get(ev.pointerId);
+  // a short touch that did not move is a tap; two taps close together pivot on a step, or reset on empty space
+  if(p&&TP.size===1&&ev.type==="pointerup"&&!C3.moved&&performance.now()-p.t<350){const now=performance.now();
+    if(tTap&&now-tTap.t<350&&Math.hypot(ev.clientX-tTap.x,ev.clientY-tTap.y)<36){tTap=null;pivotAt(ev.clientX,ev.clientY)}else tTap={t:now,x:ev.clientX,y:ev.clientY}}
+  TP.delete(ev.pointerId);if(TP.size<2)tPinch=null;
   if(TP.size===1){const[p]=[...TP.values()];C3.drag={x:p.x,y:p.y,lx:p.x,ly:p.y,yaw:C3.yaw,pitch:C3.pitch,pan:false}}
   if(!TP.size)C3.drag=null};
 cv.addEventListener("pointerup",tEnd);cv.addEventListener("pointercancel",tEnd);
+// on-screen buttons for one-handed use: zoom in, zoom out, reset the view
+const zoom3=f=>{C3.distT=Math.max(110,Math.min(1800,C3.distT*f));startLoop()};
+$("#tzi").onclick=()=>zoom3(.72);$("#tzo").onclick=()=>zoom3(1/.72);$("#tzr").onclick=view3Reset;
+// the gesture hint shows on touch screens until the first touch, or for 10 seconds
+function hintGone(){$("#hint3").classList.add("gone")}setTimeout(hintGone,10000);
 cv.addEventListener("wheel",ev=>{if(!V3||!(ev.ctrlKey||ev.metaKey))return;ev.preventDefault();C3.distT=Math.max(110,Math.min(1800,C3.distT*Math.exp(ev.deltaY*.002)))},{passive:false});
 // double-click a step to pivot on it (the pivot then rides along as the scene flies); empty space resets the camera
-cv.addEventListener("dblclick",ev=>{if(!V3)return;const r=cv.getBoundingClientRect(),h=hit3(ev.clientX-r.left,ev.clientY-r.top);
-  if(h&&h.n){C3.focus=h.n.j;C3.distT=Math.min(C3.distT,230);return}
-  Object.assign(C3,{yaw:-.3,pitch:.2,distT:500,focus:null,goal:{...HOME3}})});
+function pivotAt(cx,cy){if(!V3)return;const r=cv.getBoundingClientRect(),h=hit3(cx-r.left,cy-r.top);
+  if(h&&h.n){C3.focus=h.n.j;C3.distT=Math.min(C3.distT,230);startLoop();return}view3Reset()}
+function view3Reset(){Object.assign(C3,{yaw:-.3,pitch:.2,distT:500,focus:null,goal:{...HOME3}});startLoop()}
+cv.addEventListener("dblclick",ev=>pivotAt(ev.clientX,ev.clientY));
 // fly the pivot: W/S forward and back, A/D sideways, Q/E down and up, shift to go faster
 const FLYK="wasdqe";
 addEventListener("keydown",ev=>{if(!V3||ev.metaKey||ev.ctrlKey||ev.altKey||ev.target.closest?.("input,textarea,select"))return;const k=ev.key.toLowerCase();
@@ -1212,7 +1238,7 @@ addEventListener("keydown",ev=>{if(!V3||ev.metaKey||ev.ctrlKey||ev.altKey||ev.ta
 addEventListener("keyup",ev=>KEYS.delete(ev.key.toLowerCase()));
 addEventListener("blur",()=>KEYS.clear());
 $("#v3b").onclick=()=>setView(!V3);
-if(matchMedia("(pointer:coarse)").matches)$("#hint3").textContent="drag to orbit · pinch to zoom · two fingers to pan · double-tap a step to pivot on it";
+if(matchMedia("(pointer:coarse)").matches)$("#hint3").textContent="drag to look around · pinch to zoom · two fingers to move · double-tap a step to pivot on it · scroll the page from outside the view";
 // panels lean toward the pointer
 let tiltEl=null;
 $("#grid").addEventListener("mousemove",ev=>{if(RM)return;const p=ev.target.closest(".p");if(!p)return;const r=p.getBoundingClientRect(),dx=(ev.clientX-r.left)/r.width-.5,dy=(ev.clientY-r.top)/r.height-.5;

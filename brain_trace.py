@@ -23,7 +23,8 @@ SERVERS = {"claude-artifacts": "artifacts", "ccd_turn": "turn", "Claude_Browser"
            "claude-code-remote": "project"}
 SCRATCH = re.compile(r"^/tmp/claude-\d+/s/[^/]+/scratchpad")
 PASTED = re.compile(r"<pasted_content[^>]*>.*?</pasted_content>", re.S)
-ASKS = ("AskUserQuestion", "ExitPlanMode")  # tool calls that wait on the operator
+ASKS = ("AskUserQuestion", "ExitPlanMode")
+SHELLS = ("Bash", "PowerShell")  # PowerShell: Claude Code's shell tool on Windows  # tool calls that wait on the operator
 TURN_END = ("end_turn", "stop_sequence")
 STATUS = {"pending": "p", "in_progress": "a", "completed": "d"}
 PLAN_MAX, PLAN_ITEM = 14, 64
@@ -58,22 +59,37 @@ def projects_root():
     return os.path.join(cfg, "projects")
 
 
+def slash(p):
+    """A path with forward slashes, whatever the platform wrote ('C:\\x\\y' -> 'C:/x/y')."""
+    p = str(p or "").replace("\\", "/")
+    return re.sub(r"^/([A-Za-z]:/)", r"\1", p)  # file:///C:/x leaves /C:/x
+
+
+def _fold(p):
+    """Windows paths compare without case."""
+    return p.lower() if re.match(r"^[A-Za-z]:/", p) else p
+
+
+def base(p):
+    return slash(p).rstrip("/").rsplit("/", 1)[-1]
+
+
 def clip(s, n):
     s = " ".join(str(s).split())
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
 def short_path(p, cwd=""):
-    p = str(p or "").replace("file://", "")
-    if cwd and (p == cwd or p.startswith(cwd.rstrip("/") + "/")):
+    p, cwd, home = slash(str(p or "").replace("file://", "")), slash(cwd).rstrip("/"), slash(HOME).rstrip("/")
+    if cwd and (_fold(p) == _fold(cwd) or _fold(p).startswith(_fold(cwd) + "/")):
         return "./" + p[len(cwd):].lstrip("/")
     m = SCRATCH.match(p)
     if m:
         return "scratch" + p[m.end():]
     if "/.claude/projects/" in p:
         return "~/.claude/projects/…/" + p.rsplit("/", 1)[-1]
-    if p.startswith(HOME):
-        return "~" + p[len(HOME):]
+    if home and (_fold(p) == _fold(home) or _fold(p).startswith(_fold(home) + "/")):
+        return "~" + p[len(home):]
     return p
 
 
@@ -131,7 +147,7 @@ def tool_name(n):
 
 
 def category(n, short):
-    if n == "Bash" or short.startswith("terminal."):
+    if n in SHELLS or short.startswith("terminal."):
         return "shell"
     if n in ("Agent", "Task", "SubagentHandback"):
         return "agent"
@@ -151,7 +167,7 @@ def target(n, inp, cwd):
     inp = inp if isinstance(inp, dict) else {}
     if "file_path" in inp:
         return short_path(inp["file_path"], cwd)
-    if n == "Bash":
+    if n in SHELLS:
         return inp.get("description") or shell_gist(inp.get("command"))
     if n == "AskUserQuestion":
         q = inp.get("questions") or []
@@ -404,7 +420,8 @@ class Session:
         for meta in sorted(glob.glob(self.path[:-6] + "/subagents/agent-*.meta.json")):
             if meta not in self.subs:
                 try:
-                    m = json.load(open(meta))
+                    with open(meta, encoding="utf-8") as f:
+                        m = json.load(f)
                 except (ValueError, OSError):
                     continue
                 if m.get("toolUseId") not in self.main.order:
@@ -423,9 +440,9 @@ class Session:
 
     def info(self):
         m = self.main.meta
-        proj = os.path.basename(m["cwd"].rstrip("/")) if m["cwd"] else ""
+        proj = base(m["cwd"])
         if UUID.fullmatch(proj or ""):
-            proj = repo_name(m["cwd"]) or os.path.basename(os.path.dirname(m["cwd"].rstrip("/"))) + "/" + proj[:8]
+            proj = repo_name(m["cwd"]) or base(slash(m["cwd"]).rstrip("/").rsplit("/", 1)[0]) + "/" + proj[:8]
         title = m["title"] or m["card"] or m["ask"] or "untitled session"
         return {"id": os.path.basename(self.path)[:-6], "title": title,
                 "project": proj, "branch": m["branch"], "projects": bool(m.get("projects"))}
@@ -449,7 +466,7 @@ class Session:
             finished = any(e.get("tool") == "SubagentHandback" for e in b.ev[-5:])
             if not finished:
                 try:
-                    with open(meta) as f:
+                    with open(meta, encoding="utf-8") as f:
                         finished = bool(json.load(f).get("finished"))
                 except (OSError, ValueError, AttributeError):
                     pass
@@ -493,7 +510,7 @@ def repo_name(cwd):
     if cwd not in _REPOS:
         name = ""
         try:
-            with open(os.path.join(cwd, ".git", "config")) as f:
+            with open(os.path.join(cwd, ".git", "config"), encoding="utf-8", errors="replace") as f:
                 m = re.search(r'\[remote "origin"\][^\[]*?url\s*=\s*(\S+)', f.read())
             if m:
                 name = re.sub(r"\.git$", "", m.group(1).rstrip("/")).rsplit("/", 1)[-1].rsplit(":", 1)[-1]
@@ -501,7 +518,7 @@ def repo_name(cwd):
             pass
         if not name:
             try:
-                with open(os.path.join(cwd, "package.json")) as f:
+                with open(os.path.join(cwd, "package.json"), encoding="utf-8") as f:
                     name = str(json.load(f).get("name") or "")
             except (OSError, ValueError, AttributeError):
                 pass

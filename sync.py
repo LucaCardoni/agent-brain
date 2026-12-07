@@ -28,12 +28,12 @@ def main():
         return
     st = {}
     if os.path.exists(state):
-        raw = open(state).read().strip()
+        raw = open(state, encoding="utf-8").read().strip()
         st = json.loads(raw) if raw.startswith("{") else {}
     out = [e for e in ev if not st.get(str(e["i"]))]
     for e in out:
         st[str(e["i"])] = final(e)
-    open(state, "w").write(json.dumps(st))
+    open(state, "w", encoding="utf-8").write(json.dumps(st))
     print(json.dumps({"from": min([e["i"] for e in out], default=0), "session": s.info(), "ev": out}, separators=(",", ":")))
 
 

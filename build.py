@@ -8,7 +8,7 @@ build.py --artifact TRANSCRIPT STATEFILE OUT
 """
 import datetime, json, os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
-hud = open(os.path.join(here, "hud.html")).read()
+hud = open(os.path.join(here, "hud.html"), encoding="utf-8").read()
 
 
 def bake(snap):
@@ -21,9 +21,9 @@ if "--artifact" in sys.argv:
     snap = json.loads(subprocess.run([sys.executable, "-I", os.path.join(here, "sync.py"), transcript, state, "--all"],
                                      capture_output=True, text=True, check=True).stdout)
     snap["at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    open(out, "w").write(bake(snap))
-    open(state, "w").write(json.dumps({str(e["i"]): (e["k"] != "tc" or "ok" in e) for e in snap["ev"]}))
+    open(out, "w", encoding="utf-8").write(bake(snap))
+    open(state, "w", encoding="utf-8").write(json.dumps({str(e["i"]): (e["k"] != "tc" or "ok" in e) for e in snap["ev"]}))
     print(len(snap["ev"]), "events baked into", out)
 else:
-    open(os.path.join(here, "index.html"), "w").write(bake({"from": 0, "ev": []}))
+    open(os.path.join(here, "index.html"), "w", encoding="utf-8").write(bake({"from": 0, "ev": []}))
     print("built", os.path.join(here, "index.html"))

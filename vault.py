@@ -23,6 +23,7 @@ REGISTRIES = [
     os.path.join(HOME, ".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json"),  # Flatpak
     os.path.join(HOME, "snap/obsidian/current/.config/obsidian/obsidian.json"),  # Snap
     os.path.join(HOME, "Library/Application Support/obsidian/obsidian.json"),  # macOS
+    os.path.join(os.environ.get("APPDATA") or os.path.join(HOME, "AppData", "Roaming"), "obsidian", "obsidian.json"),  # Windows
 ]
 SKIP_DIRS = {"node_modules", "venv", "__pycache__", "dist", "build", "target", "site-packages"}
 MAX_NOTES, MAX_BYTES, RECHECK = 20000, 256 * 1024, 30.0
@@ -53,7 +54,8 @@ def find_vaults():
     out = []
     for reg in REGISTRIES:
         try:
-            data = json.load(open(reg))
+            with open(reg, encoding="utf-8") as f:
+                data = json.load(f)
         except (OSError, ValueError):
             continue
         for v in (data.get("vaults") or {}).values():
@@ -75,7 +77,7 @@ def words(text):
 
 def key(target):
     """How a wikilink or file name identifies a note: its file name, without folders or .md."""
-    t = target.strip().rsplit("/", 1)[-1]
+    t = re.split(r"[\\/]", target.strip())[-1]
     return (t[:-3] if t.lower().endswith(".md") else t).strip().lower()
 
 
@@ -89,7 +91,7 @@ def md_files(root):
 
 class Vault:
     def __init__(self, path):
-        self.path, self.name = path, os.path.basename(path.rstrip("/"))
+        self.path, self.name = path, os.path.basename(path.rstrip("/\\"))
         self.notes, self.df, self.sig, self.checked = {}, Counter(), None, 0.0
 
     def refresh(self):
@@ -162,7 +164,7 @@ def overlaps(vault, cwd):
     """True when a session works inside a vault, or the vault lives inside the session's folder."""
     if not cwd:
         return False
-    a, b = os.path.realpath(vault).rstrip("/") + "/", os.path.realpath(cwd).rstrip("/") + "/"
+    a, b = (os.path.normcase(os.path.realpath(p)).rstrip(os.sep) + os.sep for p in (vault, cwd))
     return a.startswith(b) or b.startswith(a)
 
 
@@ -180,13 +182,13 @@ def touched_paths(events, cwd):
     paths, names = Counter(), Counter()
     for e in events:
         tg = e.get("tg", "") if e["k"] == "tc" else ""
-        if not tg.startswith(("./", "/", "~")) or " " in tg:
+        if not (tg.startswith(("./", "/", "~")) or re.match(r"[A-Za-z]:/", tg)) or " " in tg:
             continue
         names[tg.rsplit("/", 1)[-1].lower()] += 1
         if tg.endswith(".md"):
             p = os.path.join(cwd, tg[2:]) if tg.startswith("./") and cwd else os.path.expanduser(tg)
             if os.path.isabs(p):
-                paths[os.path.realpath(p)] += 1
+                paths[os.path.normcase(os.path.realpath(p))] += 1
     return paths, names
 
 
@@ -235,7 +237,7 @@ class Library:
             idf = {w: math.log(1 + N / v.df[w]) for w in terms if 0 < v.df[w] <= cap}
             avg = sum(len(n["words"]) for n in v.notes.values()) / N
             for n in v.notes.values():
-                t = touched.get(os.path.join(v.path, n["rel"]), 0)
+                t = touched.get(os.path.normcase(os.path.join(v.path, n["rel"])), 0)
                 if not t and v in home and "." in n["key"]:
                     t = touched_names.get(n["key"], 0)  # the note that mirrors a code file the session touched
                 named = named_in(n["title"], blob)
@@ -299,6 +301,6 @@ class Library:
 
     @staticmethod
     def _node(v, n, score, keys, touched, kind):
-        return {"title": n["title"], "vault": v.name, "rel": n["rel"], "path": os.path.join(v.path, n["rel"]),
+        return {"title": n["title"], "vault": v.name, "rel": n["rel"].replace(os.sep, "/"), "path": os.path.join(v.path, n["rel"]),
                 "score": score, "keys": keys, "touched": touched, "deg": n["deg"], "tags": n["tags"][:4],
                 "kind": kind, "age": int(time.time() - n["mtime"])}

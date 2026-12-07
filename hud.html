@@ -154,6 +154,10 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 #sets input[type=range]{width:100%;accent-color:var(--au);margin-top:3px}
 #sets label.ck{display:flex;gap:8px;align-items:center}#sets input[type=checkbox]{accent-color:var(--au)}
 #sets select{width:100%;margin-top:3px;padding:3px 4px;border:1px solid var(--ln2);background:#070605}
+#phone{color:var(--mid);line-height:1.5}#phone .u{display:flex;gap:6px;align-items:center;margin:4px 0 8px}
+#phone .u a{flex:1;min-width:0;color:var(--au);overflow-wrap:anywhere;user-select:all;text-decoration:none}
+#phone .u button{flex:0 0 auto;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);border:1px solid var(--ln2);padding:2px 7px}#phone .u button:hover{color:var(--tx)}
+#phone .w{color:var(--dim);font-size:9.5px}
 #sets .ft{margin-top:10px;display:flex;justify-content:flex-end}#sets .ft button{color:var(--dim);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--ln2);padding:3px 8px}#sets .ft button:hover{color:var(--tx)}
 /* panels: console modules with a lit corner, a status lamp and a dashed header rule */
 #grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -178,15 +182,15 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 .os{flex:1 1 0;min-width:0;position:relative;padding-right:12px}
 .os .on{height:18px;display:flex;align-items:center;position:relative}
 .os .on i{display:block;width:12px;height:12px;transform:rotate(45deg);border:1px solid #4d3d2c;background:#0a0806;position:relative;z-index:1;transition:background .3s,box-shadow .3s}
-.os.d .on i{background:var(--au);border-color:var(--au);box-shadow:0 0 10px var(--au)}
-.os.a .on i{border-color:#fff4dc;background:#ffe2a8;box-shadow:0 0 16px var(--au),0 0 4px #fff;animation:pulse 1s ease-in-out infinite}
-.os.a .on:after{content:"";position:absolute;left:-6px;top:-3px;width:24px;height:24px;box-sizing:border-box;border:1px solid var(--au);animation:ping 1.6s ease-out infinite}
+.os.os-d .on i{background:var(--au);border-color:var(--au);box-shadow:0 0 10px var(--au)}
+.os.os-a .on i{border-color:#fff4dc;background:#ffe2a8;box-shadow:0 0 16px var(--au),0 0 4px #fff;animation:pulse 1s ease-in-out infinite}
+.os.os-a .on:after{content:"";position:absolute;left:-6px;top:-3px;width:24px;height:24px;box-sizing:border-box;border:1px solid var(--au);animation:ping 1.6s ease-out infinite}
 @keyframes ping{from{opacity:.9;transform:rotate(45deg) scale(.5)}to{opacity:0;transform:rotate(45deg) scale(1.5)}}
 .os .ok{margin-top:6px;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
-.os.d .ok{color:var(--cu)}.os.a .ok{color:var(--au);text-shadow:0 0 8px #f0b44a88}
+.os.os-d .ok{color:var(--cu)}.os.os-a .ok{color:var(--au);text-shadow:0 0 8px #f0b44a88}
 .os .ot{margin-top:2px;font-size:10.5px;color:var(--mid);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;overflow-wrap:anywhere}
-.os.a .ot{color:var(--tx);text-shadow:0 0 10px #f0b44a55}.os.p .ot{color:var(--dim)}
-@media (max-width:700px){#otrack{flex-direction:column;transform:none;gap:6px}#otrack:before,.ofill{display:none}.os{display:grid;grid-template-columns:20px 6.5em 1fr;align-items:center}.os .ok,.os .ot{margin:0}}
+.os.os-a .ot{color:var(--tx);text-shadow:0 0 10px #f0b44a55}.os.os-p .ot{color:var(--dim)}
+@media (max-width:700px){#otrack{flex-direction:column;transform:none;gap:6px}#otrack:before,.ofill{display:none}.os{display:grid;grid-template-columns:20px auto minmax(0,1fr);column-gap:10px;align-items:center}.os .ok,.os .ot{margin:0}}
 /* panels lean toward the pointer like glass consoles */
 #grid{perspective:1200px}
 .p{transition:transform .2s ease-out,background .3s,box-shadow .3s;transform-style:preserve-3d;will-change:transform}
@@ -235,6 +239,15 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 .empty{color:var(--dim)}
 @media (max-width:1000px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}.p:nth-child(2n){border-right:0}.p:nth-child(4n+1),.p:nth-child(4n+3){border-right:1px solid var(--ln)}}
 @media (max-width:560px){#met{display:none}#top{grid-template-columns:1fr}#tkc{display:none}.rul{display:none}#grid{grid-template-columns:1fr}.p{border-right:0!important}#ovb{display:none}#stage{height:62vh}#ovr{top:24px;left:18px;right:auto;text-align:left}#top .sub{max-width:52vw}}
+/* phones: the control bar wraps onto its own rows; touch screens get finger-sized targets */
+@media (max-width:560px){#prompt{flex-wrap:wrap;row-gap:8px}#prompt .p2{flex:1 1 60%}#st{order:3}
+  #ctl{order:4;flex:1 1 100%;flex-wrap:wrap}#ctl button{flex:1 1 auto}#top h1 em{display:none}
+  #alert{max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis;letter-spacing:.14em}
+  #sets{left:12px;right:12px;width:auto}#obj .oh{flex-wrap:wrap;row-gap:4px}#obj .oh #otitle{order:3;flex:1 1 100%;overflow:hidden;text-overflow:ellipsis}}
+@media (pointer:coarse){#ctl button{min-height:36px;min-width:40px;font-size:10.5px}.tab,.chip{padding-top:9px;padding-bottom:10px}
+  .tab .x{opacity:.6;width:22px;height:22px;line-height:21px;top:2px}.fr .fo{padding-top:9px;padding-bottom:9px}.fr .tg{padding:7px 11px}
+  #sets label{margin:10px 0}#sets input[type=range]{height:26px}#sets select{padding:7px 6px}#sets .sh button{font-size:18px;padding:0 6px}}
+#stage.v3 #cv,#vc{touch-action:pan-y}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -283,6 +296,7 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
     <div class="g">session tabs</div>
     <label>show sessions active in the last<select data-k="quiet"><option value="900">15 minutes</option><option value="3600">hour</option><option value="10800">3 hours</option></select></label>
     <label>order<select data-k="order"><option value="recent">most recently active first</option><option value="need">waiting on you first</option></select></label>
+    <div id="phg" hidden><div class="g">open on a phone or tablet</div><div id="phone"></div></div>
     <div class="ft"><button id="setr">reset to defaults</button></div>
   </div></div>
 <section id="obj" hidden aria-label="The agent's to-do list">
@@ -759,7 +773,16 @@ document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey||e
 const setsEl=$("#sets"),FMT={hist:v=>v+" steps",gap:v=>v,fog:v=>v<.85?"thick":v>1.6?"clear":"normal"};
 function setsSync(){for(const el of setsEl.querySelectorAll("[data-k]")){const k=el.dataset.k;
     if(el.type==="checkbox")el.checked=!!SET[k];else el.value=String(SET[k]);const o=$("#o-"+k);if(o)o.textContent=FMT[k]?FMT[k](SET[k]):SET[k]}}
-function setsOpen(v){setsEl.hidden=!v;$("#setb").classList.toggle("on",v);$("#setb").setAttribute("aria-expanded",String(v));if(v)setsSync()}
+function setsOpen(v){setsEl.hidden=!v;$("#setb").classList.toggle("on",v);$("#setb").setAttribute("aria-expanded",String(v));if(v){setsSync();phoneLinks()}}
+// links for a phone: only asked for, and only shown, on this machine itself
+const HOME_HOST=["127.0.0.1","localhost","[::1]"].includes(location.hostname);
+function phoneLinks(){if(!LOCAL||!HOME_HOST)return;fetch("/phone").then(r=>r.ok?r.json():null).then(d=>{if(!d)return;$("#phg").hidden=false;
+  const row=u=>`<div class="u"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a><button data-copy="${esc(u)}">copy</button></div>`;
+  $("#phone").innerHTML=!d.tailnet.length&&!d.lan?`Only this computer can open this page. To open it on a phone, install with <b>--tailnet</b> (your Tailscale devices) or <b>--lan</b> (this Wi-Fi, with a key): see the README.`
+    :(d.tailnet.length?`On your Tailscale devices:`+d.tailnet.map(row).join(""):"")
+    +(d.lan?`On this Wi-Fi, with the key:`+row(d.lan)+`<div class="w">anyone with this link on the same network can see your sessions</div>`:"")}).catch(()=>{})}
+$("#phone").addEventListener("click",ev=>{const b=ev.target.closest("[data-copy]");if(!b)return;
+  navigator.clipboard?.writeText(b.dataset.copy).then(()=>{b.textContent="copied";setTimeout(()=>b.textContent="copy",1200)}).catch(()=>{})});
 function setApply(k){if(k==="hist"||k==="gap"||k==="lanes"){G3=SET.gap;C3.zShift=0;rebuild()}
   if(k==="quiet"||k==="order"){fleetSig="";fleetApply()}panelsSoon()}
 setsEl.addEventListener("input",ev=>{const el=ev.target.closest("[data-k]");if(!el)return;const k=el.dataset.k;
@@ -785,7 +808,9 @@ function ingest(list,reset){
   if(!reset&&fresh.length&&mode==="live"&&scene){lastNew=performance.now();const ids=new Set(fresh.map(e=>e.i));for(const l of scene.links)if(ids.has(E[l.j]?.i))spawn(l,l.cur?18:8,true);kick(fresh.length)}
 }
 let es=null,pin=new URLSearchParams(location.search).get("session");
-const LOCAL=/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+// served live by livesrv (on this machine, or to a phone over Tailscale or the local network), as opposed
+// to a baked replay: the live build carries no snapshot time
+const LOCAL=!SNAP.at&&/^https?:$/.test(location.protocol);
 function connect(){if(es)es.close();link="pending";linkUI();
   es=new EventSource("/events"+(pin?"?session="+encodeURIComponent(pin):""));
   es.onopen=()=>{link="sse";linkUI()};
@@ -978,6 +1003,10 @@ let vYaw=0,vDrag=null,vMoved=false;
 vc.addEventListener("mousedown",ev=>{if(ev.button===0){vDrag={x:ev.clientX,yaw:vYaw};vMoved=false}});
 addEventListener("mousemove",ev=>{if(!vDrag)return;const dx=ev.clientX-vDrag.x;if(Math.abs(dx)>4)vMoved=true;vYaw=vDrag.yaw+dx*.008;startLoop()});
 addEventListener("mouseup",()=>{vDrag=null});
+// touch: drag sideways to turn the table, as with the mouse (vertical swipes scroll the page)
+vc.addEventListener("pointerdown",ev=>{if(ev.pointerType==="touch"){vDrag={x:ev.clientX,yaw:vYaw};vMoved=false}});
+vc.addEventListener("pointermove",ev=>{if(ev.pointerType!=="touch"||!vDrag)return;const dx=ev.clientX-vDrag.x;if(Math.abs(dx)>6)vMoved=true;vYaw=vDrag.yaw+dx*.008;startLoop()});
+for(const t of["pointerup","pointercancel"])vc.addEventListener(t,ev=>{if(ev.pointerType==="touch")vDrag=null});
 vc.addEventListener("mousemove",ev=>{const r=vc.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top,n=vHit(x,y),el=$("#vcard");
   vc.style.cursor=n?"pointer":"crosshair";if(n!==vHov){vHov=n;if(n){const ag=n.age<3600?"this hour":n.age<86400?Math.round(n.age/3600)+"h ago":Math.round(n.age/86400)+"d ago";
       el.innerHTML=`<div class="t">${esc(n.title)}</div><div class="r">${esc(n.vault)} / ${esc(n.rel)}</div>
@@ -998,7 +1027,7 @@ function objectives(c){const e=planAt(c),sec=$("#obj");if(!e||!e.plan.length){se
   const sig=JSON.stringify(P)+"|"+e.pt;if(sig===objSig)return;objSig=sig;
   const reach=act>=0?act:done===P.length?P.length-1:Math.max(0,done-1),pct=P.length>1?reach/(P.length-1)*100:100;
   $("#otrack").innerHTML=`<div class="ofill" style="width:calc(${pct.toFixed(1)}% - ${(pct/100*12).toFixed(1)}px)"></div>`+P.map((x,k)=>{const f=nw("o"+k+x.s+x.t);
-    return `<div class="os ${x.s}${f.c}" style="${f.s}"><div class="on"><i></i></div><div class="ok">${String(k+1).padStart(2,"0")} · ${x.s==="d"?"complete":x.s==="a"?"in progress":"queued"}</div><div class="ot">${esc(x.t)}</div></div>`}).join("")}
+    return `<div class="os os-${x.s}${f.c}" style="${f.s}"><div class="on"><i></i></div><div class="ok">${String(k+1).padStart(2,"0")} · ${x.s==="d"?"complete":x.s==="a"?"in progress":"queued"}</div><div class="ot">${esc(x.t)}</div></div>`}).join("")}
 
 // ---------- 3D: the trace as a flythrough. Time runs into the screen: the current step sits at the
 // front of a helix spine and older steps recede into the fog; inputs hang on a wall to the left,
@@ -1108,7 +1137,7 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
   const boxes=[];x.textBaseline="middle";x.textAlign="left";
   const labs=[...[...scene.Ls.values()].map(v=>[v,"L"]),...[...scene.Rs.values()].map(v=>[v,"R"])].sort((a,b)=>(b[0].cur-a[0].cur)||(b[0].last-a[0].last));
   for(const[v,sd]of labs){const q=(sd==="L"?LP:RP).get(v.key),p=q&&pj(K,q[0],q[1],q[2]);if(!p)continue;const f=fog(p[3]),fs=Math.max(8,Math.min(13.5,11.5*p[2]/s0));
-    x.font=`${fs.toFixed(1)}px ${MONO}`;const t=clip(v.key,40),tw=x.measureText(t).width,L=sd==="L",x0=Math.max(8,Math.min(W-8-tw,L?p[0]-9-tw:p[0]+9)),bx=[x0-2,p[1]-fs/2-1,x0+tw+2,p[1]+fs/2+1];
+    x.font=`${fs.toFixed(1)}px ${MONO}`;const t=clip(v.key,W<560?24:40),tw=x.measureText(t).width,L=sd==="L",x0=Math.max(8,Math.min(W-8-tw,L?p[0]-9-tw:p[0]+9)),bx=[x0-2,p[1]-fs/2-1,x0+tw+2,p[1]+fs/2+1];
     x.globalAlpha=f;x.fillStyle=v.cur?"#ffe2a8":"#eee2cd";x.fillRect(p[0]-1.3,p[1]-1.3,2.6,2.6);
     if(!v.cur&&boxes.some(b=>bx[0]<b[2]&&bx[2]>b[0]&&bx[1]<b[3]&&bx[3]>b[1]))continue;boxes.push(bx);
     x.globalAlpha=(v.cur?1:.72)*f;x.fillStyle=v.cur?"#ffe2a8":"#a3907a";x.fillText(t,x0,p[1]);P3.labs.push({b:bx,v,side:sd})}
@@ -1127,8 +1156,8 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
     if(!RM){x.strokeStyle=rgba(c,1);x.lineWidth=1;for(const[r2,dir,len,al]of[[11,1,1.1,.85],[18,-1,.55,.55]]){x.globalAlpha=al;
       for(let q=0;q<2;q++){const a=rot*2.4*dir+q*Math.PI;x.beginPath();x.arc(X0,Y0,r2,a,a+len);x.stroke()}}}
     // the active objective floats above the current step
-    if(OBJ&&OBJ.active&&mode==="live"){const p=pj(K,q0[0],HY3+92,q0[2]);if(p){const t=`OBJECTIVE ${String(OBJ.k+1).padStart(2,"0")}/${OBJ.total} ▸ ${clip(OBJ.active,48)}`;
-      x.font=`600 10.5px ${MONO}`;const tw=x.measureText(t).width,bx=Math.max(8,Math.min(W-tw-28,p[0]-tw/2-10));
+    if(OBJ&&OBJ.active&&mode==="live"){const p=pj(K,q0[0],HY3+92,q0[2]);if(p){let t=`OBJECTIVE ${String(OBJ.k+1).padStart(2,"0")}/${OBJ.total} ▸ ${clip(OBJ.active,48)}`;
+      x.font=`600 10.5px ${MONO}`;let tt=t;while(tt.length>12&&x.measureText(tt).width>W-48)tt=tt.slice(0,-2)+"…";t=tt;const tw=x.measureText(t).width,bx=Math.max(8,Math.min(W-tw-28,p[0]-tw/2-10));
       x.globalAlpha=.55;x.strokeStyle=rgba(tint,1);x.setLineDash([2,4]);x.beginPath();x.moveTo(p[0],p[1]+11);x.lineTo(X0,Y0-14);x.stroke();x.setLineDash([]);
       x.globalAlpha=.9;x.fillStyle="#0a0806";x.fillRect(bx,p[1]-11,tw+20,22);x.strokeStyle=rgba(tint,.8);x.strokeRect(bx+.5,p[1]-10.5,tw+19,21);
       x.globalAlpha=1;x.fillStyle=rgba(tint,1);x.textAlign="left";x.fillText(t,bx+10,p[1]+.5)}}}
@@ -1153,6 +1182,23 @@ addEventListener("mousemove",ev=>{const d=C3.drag;if(!d)return;const dx=ev.clien
     if(C3.focus!=null){C3.focus=null}G.x+=(-K.rx*mx+K.ux*my)*w;G.y+=K.uy*my*w;G.z+=(-K.rz*mx+K.uz*my)*w;C3.tx=G.x;C3.ty=G.y;C3.tz=G.z;C3.mark=performance.now();startLoop();return}
   C3.yaw=d.yaw-dx*.006;C3.pitch=Math.max(-.9,Math.min(1.45,d.pitch+dy*.005));startLoop()});
 addEventListener("mouseup",()=>{C3.drag=null;$("#stage").classList.remove("drag")});
+// touch (the mouse handlers above are untouched): one finger drags to orbit, while vertical swipes
+// still scroll the page; two fingers pinch to zoom and move together to pan; taps work as clicks
+const TP=new Map();let tPinch=null;
+const tPair=()=>{const[a,b]=[...TP.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+cv.addEventListener("pointerdown",ev=>{if(ev.pointerType!=="touch"||!V3)return;TP.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(TP.size===1){C3.drag={x:ev.clientX,y:ev.clientY,lx:ev.clientX,ly:ev.clientY,yaw:C3.yaw,pitch:C3.pitch,pan:false};C3.moved=false}
+  else if(TP.size===2){C3.drag=null;const q=tPair();tPinch={d:Math.max(20,q.d),dist:C3.distT,x:q.x,y:q.y};C3.moved=true}});
+cv.addEventListener("pointermove",ev=>{if(ev.pointerType!=="touch"||!TP.has(ev.pointerId))return;TP.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(tPinch&&TP.size>=2){const q=tPair(),K=cam3(),w=C3.dist/K.F,mx=q.x-tPinch.x,my=q.y-tPinch.y,G=C3.goal;tPinch.x=q.x;tPinch.y=q.y;
+    C3.distT=Math.max(110,Math.min(1800,tPinch.dist*tPinch.d/Math.max(20,q.d)));
+    if(C3.focus!=null)C3.focus=null;G.x+=(-K.rx*mx+K.ux*my)*w;G.y+=K.uy*my*w;G.z+=(-K.rz*mx+K.uz*my)*w;C3.tx=G.x;C3.ty=G.y;C3.tz=G.z;C3.mark=performance.now();startLoop();return}
+  const d=C3.drag;if(!d)return;const dx=ev.clientX-d.x,dy=ev.clientY-d.y;if(Math.abs(dx)+Math.abs(dy)>6){C3.moved=true;card(null)}
+  C3.yaw=d.yaw-dx*.008;C3.pitch=Math.max(-.9,Math.min(1.45,d.pitch+dy*.006));startLoop()});
+const tEnd=ev=>{if(ev.pointerType!=="touch")return;TP.delete(ev.pointerId);if(TP.size<2)tPinch=null;
+  if(TP.size===1){const[p]=[...TP.values()];C3.drag={x:p.x,y:p.y,lx:p.x,ly:p.y,yaw:C3.yaw,pitch:C3.pitch,pan:false}}
+  if(!TP.size)C3.drag=null};
+cv.addEventListener("pointerup",tEnd);cv.addEventListener("pointercancel",tEnd);
 cv.addEventListener("wheel",ev=>{if(!V3||!(ev.ctrlKey||ev.metaKey))return;ev.preventDefault();C3.distT=Math.max(110,Math.min(1800,C3.distT*Math.exp(ev.deltaY*.002)))},{passive:false});
 // double-click a step to pivot on it (the pivot then rides along as the scene flies); empty space resets the camera
 cv.addEventListener("dblclick",ev=>{if(!V3)return;const r=cv.getBoundingClientRect(),h=hit3(ev.clientX-r.left,ev.clientY-r.top);
@@ -1166,6 +1212,7 @@ addEventListener("keydown",ev=>{if(!V3||ev.metaKey||ev.ctrlKey||ev.altKey||ev.ta
 addEventListener("keyup",ev=>KEYS.delete(ev.key.toLowerCase()));
 addEventListener("blur",()=>KEYS.clear());
 $("#v3b").onclick=()=>setView(!V3);
+if(matchMedia("(pointer:coarse)").matches)$("#hint3").textContent="drag to orbit · pinch to zoom · two fingers to pan · double-tap a step to pivot on it";
 // panels lean toward the pointer
 let tiltEl=null;
 $("#grid").addEventListener("mousemove",ev=>{if(RM)return;const p=ev.target.closest(".p");if(!p)return;const r=p.getBoundingClientRect(),dx=(ev.clientX-r.left)/r.width-.5,dy=(ev.clientY-r.top)/r.height-.5;

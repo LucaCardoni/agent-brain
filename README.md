@@ -32,6 +32,24 @@ another port; `-Uninstall` stops it and removes the shortcut. The server writes 
 to see what it is doing, run `python livesrv.py` in a console instead. Obsidian vaults are found in
 `%APPDATA%\obsidian` as on other systems.
 
+### Open it on your phone or tablet
+
+By default only the computer it runs on can open the page, because it shows what your sessions
+are doing. Two opt-in ways to open it elsewhere; add either or both to the install command
+(`./install.sh --tailnet`, or `install.ps1 -Tailnet -Lan` on Windows):
+
+- `--tailnet`: your own devices on [Tailscale](https://tailscale.com). Install the Tailscale app on
+  the phone, sign in with the same account, and open the link. Encrypted, works away from home,
+  no key. Recommended.
+- `--lan`: devices on the same local network that open a link with a secret key; the device then
+  remembers it. No app needed, but anyone on that network with the link can see your sessions and
+  the traffic is not encrypted on the network, so use it only on a network you trust. The key
+  lives in `.state/access-key`; delete that file and restart to make a new one.
+
+The links to open are in the page's settings (⚙) on the computer itself, and in the service log.
+If a phone cannot connect, a firewall may be in the way (for ufw:
+`sudo ufw allow in on tailscale0 to any port 8932 proto tcp`, or the Windows firewall prompt).
+
 ## What you see
 
 - **Followed session.** The page follows whichever session changed most recently, in any project.
@@ -54,6 +72,8 @@ to see what it is doing, run `python livesrv.py` in a console instead. Obsidian 
   to zoom. Double-click a step to pivot on it (the camera then rides along with that step), or
   empty space to reset. The 3D button or `V` switches back to the flat 2D view; the choice is
   remembered.
+  On a touch screen: drag to orbit, pinch to zoom, two fingers to pan, double-tap a step to pivot;
+  vertical swipes still scroll the page. The layout fits phones and tablets.
 - **Settings.** The ⚙ button: how many steps of history the 3D view shows (10 to 300, default 60),
   the spacing between steps, fog, subagent lanes on or off, how recent a session must be to get a
   tab, and tab order (most recent, or waiting on you first). Kept in this browser.
@@ -81,7 +101,8 @@ Only these leave a transcript: tool names, a short target (file path, command de
 without one, the names of the programs the command runs, query), timings, success or failure, token counts, the visible text of messages, the agent's
 to-do items (clipped to 64 characters, with their status), and a marker where private reasoning
 happened. Never reasoning content, full tool inputs or tool outputs. The
-server binds to 127.0.0.1 only. From Obsidian vaults the page gets note titles, paths inside the
+server answers this machine only, unless you opt in to your Tailscale devices or keyed local
+devices (see above), and it refuses requests made for another site's host name. From Obsidian vaults the page gets note titles, paths inside the
 vault, matched words, tags and links, never note contents, and none of it goes into a hosted copy.
 
 ## Settings (environment)
@@ -99,6 +120,7 @@ vault, matched words, tags and links, never note contents, and none of it goes i
 | --- | --- |
 | `brain_trace.py` | Incremental transcript reader and sanitizer (`Session`, `Builder`) |
 | `livesrv.py` | HTTP server: `/` page, `/events` and `/fleet` SSE streams, `/sessions` and `/vault` JSON |
+| `access.py` | Who may open the page: this machine, opt-in Tailscale devices, keyed local devices |
 | `vault.py` | Finds and indexes Obsidian vaults, relates their notes to a session |
 | `hud.html` | The page template; `build.py` turns it into `index.html` (gitignored) |
 | `build.py` | `build.py` for the live page; `--artifact TRANSCRIPT STATE OUT` bakes a static replay |

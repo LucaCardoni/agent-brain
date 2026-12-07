@@ -3,7 +3,9 @@
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File install.ps1 [-Port 8932]
 #         powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
-param([int]$Port = 8932, [switch]$Uninstall)
+# -Tailnet: also open it to your own Tailscale devices. -Lan: also to devices on the local network
+# that bring the access key. Without either, only this machine can open it.
+param([int]$Port = 8932, [switch]$Tailnet, [switch]$Lan, [switch]$Uninstall)
 $ErrorActionPreference = "Stop"
 
 $Dir = $PSScriptRoot
@@ -46,6 +48,8 @@ if (-not (Test-Path -LiteralPath $PythonW)) { $PythonW = $Python }
 if ($LASTEXITCODE -ne 0) { throw "build.py failed" }
 
 $ArgLine = "-I -B `"$Server`" --port $Port"
+if ($Tailnet) { $ArgLine += " --tailnet" }
+if ($Lan) { $ArgLine += " --lan" }
 $Shell = New-Object -ComObject WScript.Shell
 $Lnk = $Shell.CreateShortcut($Link)
 $Lnk.TargetPath = $PythonW
@@ -64,6 +68,7 @@ for ($i = 0; $i -lt 20; $i++) {
     try {
         Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 2 | Out-Null
         Write-Host "Agent Brain is live on $Url (starts again at every login)"
+        if ($Tailnet -or $Lan) { Write-Host "The links for your phone are in the page's settings (gear button)." }
         exit 0
     } catch { }
 }

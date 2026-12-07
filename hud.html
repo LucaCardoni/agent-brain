@@ -247,6 +247,18 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 @media (pointer:coarse){#ctl button{min-height:36px;min-width:40px;font-size:10.5px}.tab,.chip{padding-top:9px;padding-bottom:10px}
   .tab .x{opacity:.6;width:22px;height:22px;line-height:21px;top:2px}.fr .fo{padding-top:9px;padding-bottom:9px}.fr .tg{padding:7px 11px}
   #sets label{margin:10px 0}#sets input[type=range]{height:26px}#sets select{padding:7px 6px}#sets .sh button{font-size:18px;padding:0 6px}}
+/* Projects threads: a switcher; each dot has the colour of that thread's spine on the graph */
+#thr{display:flex;gap:6px;overflow-x:auto;padding:6px 10px;border-bottom:1px solid var(--ln);background:var(--bg2);scrollbar-width:thin;scrollbar-color:var(--ln2) transparent}
+#thr[hidden]{display:none}
+#thr button{flex:0 0 auto;max-width:260px;text-align:left;border:1px solid var(--ln2);background:#0a0806;color:var(--mid);padding:5px 10px;font:inherit;cursor:pointer;border-radius:2px}
+#thr button b{display:block;font-size:11px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#thr button span{display:block;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+#thr button.sel{border-color:var(--au);background:#1a130b}
+#thr i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--s);margin-right:6px}
+#thr .t-work i,#thr .t-ask i{animation:thp 1.1s ease-in-out infinite}
+#thr .t-resolved{opacity:.55}
+@keyframes thp{50%{opacity:.25}}
+
 /* touch: the 3D view takes every gesture on it (scroll the page from anywhere else); the vault table
    only takes sideways drags; the timeline scrubs under a finger */
 #stage.v3 #cv{touch-action:none}#vc{touch-action:pan-y}
@@ -280,6 +292,7 @@ i.busy{background:var(--au)!important;box-shadow:0 0 7px var(--au);animation:pul
 <nav id="tabs" aria-label="Sessions"><button class="chip" id="fauto" data-id="" title="Follow whichever session is most recently active"><span class="a">auto</span><span class="b" id="fautob">—</span></button>
   <div id="tabl"></div><button class="chip" id="fmore" aria-expanded="false" aria-controls="fmenu" title="Every session, including hidden and older ones"><span class="a">sessions</span><span class="b" id="fmoreb">all ▾</span></button>
   <div id="fmenu" hidden></div></nav>
+<nav id="thr" aria-label="Project threads" hidden></nav>
 <main id="stage">
   <canvas id="cv" aria-label="Trace of tool calls: inputs on the left, steps on the center spine, outputs on the right"></canvas>
   <div id="vig"></div><div id="grain"></div>
@@ -354,14 +367,33 @@ const ago=ms=>{ms=Math.max(0,ms);const two=v=>String(Math.floor(v)).padStart(2,"
 const STATE={work:"working",wait:"your turn",ask:"needs your answer",idle:"quiet"};
 
 // ---------- events ----------
+let TH=null;  // in a Projects project: the focused thread's number, or null for all threads side by side
 const by=new Map();let E=[],cur=-1,mode="live",playing=false,speed=2,tm=0,session=SNAP.session||null,link="pending",lastSync=Date.parse(SNAP.at)||0,lastNew=0;
 function clean(e){if(!e||typeof e.i!=="number"||!["u","th","say","tc"].includes(e.k))return null;
-  return {i:e.i,k:e.k,t:String(e.t||""),x:String(e.x||"").slice(0,300),tool:String(e.tool||"").slice(0,60),cat:CATS.includes(e.cat)?e.cat:"read",tg:String(e.tg||"").slice(0,120),ok:e.ok===false?false:e.ok===true?true:undefined,end:e.end?String(e.end):"",c:+e.c||0,sa:Number.isInteger(e.sa)?e.sa:null,sl:String(e.sl||"").slice(0,60),sp:Number.isInteger(e.sp)?e.sp:null,fin:e.fin===true,
+  return {i:e.i,k:e.k,t:String(e.t||""),x:String(e.x||"").slice(0,300),tool:String(e.tool||"").slice(0,60),cat:CATS.includes(e.cat)?e.cat:"read",tg:String(e.tg||"").slice(0,120),ok:e.ok===false?false:e.ok===true?true:undefined,end:e.end?String(e.end):"",c:+e.c||0,sa:Number.isInteger(e.sa)?e.sa:null,sl:String(e.sl||"").slice(0,60),sp:Number.isInteger(e.sp)?e.sp:null,fin:e.fin===true,th:Number.isInteger(e.th)?e.th:null,
   plan:Array.isArray(e.plan)?e.plan.slice(0,14).filter(x=>x&&typeof x.t==="string").map(x=>({t:x.t.slice(0,80),s:["p","a","d"].includes(x.s)?x.s:"p"})):null,pt:String(e.pt||"").slice(0,140)}}
 let newFaults=[];
 function merge(list){const fresh=[];for(const r of list){const e=clean(r);if(!e)continue;const prev=by.get(e.i);
-    if(!prev)fresh.push(e);if(e.ok===false&&(!prev||prev.ok!==false))newFaults.push(e);by.set(e.i,e)}
-  E=[...by.values()].sort((a,b)=>(tms(a)-tms(b))||(a.i-b.i));return fresh}
+    if(!prev)fresh.push(e);if(e.ok===false&&(!prev||prev.ok!==false)&&inScope(e))newFaults.push(e);by.set(e.i,e)}
+  pickE();return fresh.filter(inScope)}
+const inScope=e=>TH==null||e.th===TH;
+function pickE(){E=[...by.values()].filter(inScope).sort((a,b)=>(tms(a)-tms(b))||(a.i-b.i))}
+let HI=null;  // the subagent picked out on the graph: expanded in place, the rest dimmed
+// every subagent as of the cursor: who it is, whether it still runs, what it is doing. i0/i1 = where
+// it starts and ends in E, steps = where its own steps are
+function agentsNow(){const A=new Map(),end=ci(),live=mode==="live";
+  const rec=(sa,k)=>{let a=A.get(sa);if(!a){a={sa,label:"subagent",th:null,i0:k,i1:Infinity,calls:0,spawn:null,last:null,done:null,now:"",steps:[]};A.set(sa,a)}return a};
+  for(let k=0;k<=end;k++){const e=E[k];
+    if(e.sp!=null){const a=rec(e.sp,k);a.spawn=e;a.th=e.th;a.i0=k;if(a.label==="subagent"&&e.tg)a.label=e.tg}
+    if(e.sa!=null){const a=rec(e.sa,k);a.th=e.th;a.last=e;a.at=k;a.steps.push(k);if(e.sl)a.label=e.sl;
+      if(isHB(e)||e.fin){a.done=e;a.i1=k}else{a.done=null;a.i1=Infinity;if(e.k==="tc"){a.calls++;a.now=`${e.tool} · ${e.tg||""}`}}}}
+  for(const a of A.values()){const sp=a.spawn,t=tms(a.last||sp||{});
+    // a foreground subagent's spawn step returns when it has finished (a background one returns at once)
+    const returned=sp&&sp.end&&a.last&&Date.parse(sp.end)>=t&&Date.parse(sp.end)-tms(sp)>5000;
+    a.state=sp&&sp.ok===false?"failed":a.done||returned?(a.done?.ok===false?"failed":"done"):live&&Date.now()-t>600000?"quiet":"run";
+    if(a.state!=="run"&&a.i1===Infinity)a.i1=a.at??a.i0}
+  return A}
+const ASTATE={run:"running",done:"done",failed:"failed",quiet:"gone quiet"},AMARK={run:"⤷",done:"✓",failed:"✕",quiet:"·"};
 merge(SNAP.ev||[]);cur=E.length-1;
 const ci=()=>mode==="live"?E.length-1:cur;
 
@@ -369,7 +401,7 @@ const ci=()=>mode==="live"?E.length-1:cur;
 const cv=$("#cv"),g=cv.getContext("2d"),mk=()=>document.createElement("canvas");
 const cache=mk(),cg=cache.getContext("2d"),prevC=mk(),pg=prevC.getContext("2d"),bloom=mk(),bg=bloom.getContext("2d");
 const FILTER="filter" in CanvasRenderingContext2D.prototype;
-let W=0,H=0,DPR=1,scene=null,raf=0,parts=[],dust=[],fadeT0=0,fadeMs=260,introT0=-1,hov=null;
+let camMany=false,W=0,H=0,DPR=1,scene=null,raf=0,parts=[],dust=[],fadeT0=0,fadeMs=260,introT0=-1,hov=null;
 function size(){const r=cv.getBoundingClientRect();DPR=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;
   for(const c of [cv,cache,prevC]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR)}
   bloom.width=Math.max(1,Math.round(W/2));bloom.height=Math.max(1,Math.round(H/2));fadeT0=0;
@@ -379,6 +411,7 @@ function ends(e){
   if(e.k==="u")return{s:"L",key:"operator"};
   if(e.k==="say")return{s:"R",key:e.sa!=null?"⤷ "+e.sl:"reply → operator"};
   if(e.k!=="tc"||e.cat==="plan")return null;
+  if(SET.lanes&&(e.sp!=null||isHB(e)))return null;  // drawn as the lane's fork and rejoin
   if(isHB(e))return{s:"R",key:"⤷ report · "+e.sl};
   const key=e.tg||e.tool||"?";
   if(e.cat==="read")return{s:"L",key};
@@ -389,24 +422,67 @@ const bez=(l,t,o)=>{const u=1-t;return[u*u*u*l.x0+3*u*u*t*l.c1x+3*u*t*t*l.c2x+t*
 function rebuild(){
   if(!W||!H)return;const c=ci(),narrow=W<760;
   const top=58,bot=H-86,mid=(top+bot)/2,sx=W*.5,step=narrow?18:15;
+  // in a project's "all threads" view every thread is a spine of its own, side by side in the one graph
+  const shown=allOn()?trackThreads(c):[],N=shown.length>1?shown.length:0;
   // 2D fits as many steps as the height allows; 3D shows the history set in settings (plus a few upcoming in replay)
-  const M=V3?SET.hist+11:Math.max(6,Math.min(44,Math.floor((bot-top)/step)));
-  // the current step sits at 60% height: older steps above it, upcoming ones (in replay) dim below
-  const before=V3?SET.hist:Math.floor(M*.6),gap=(bot-top)/M;
-  const picked=[];if(c>=0)for(let j=c;j>=0&&picked.length<=before;j--){if(E[j].k==="th"&&j!==c)continue;picked.push(j)}
-  picked.reverse();
-  const after=[];for(let j=c+1;j<E.length&&after.length<M-before-1;j++){if(E[j].k!=="th")after.push(j)}
-  const nodes=picked.map((j,k)=>({j,e:E[j],y:top+(before-(picked.length-1-k)+.5)*gap,end:ends(E[j]),age:(picked.length-1-k)/Math.max(1,picked.length)}))
-    .concat(after.map((j,k)=>({j,e:E[j],y:top+(before+1+k+.5)*gap,end:null,fut:true})));
+  const M=V3?(N?Math.min(SET.hist,Math.floor(360/N)):SET.hist)+11:Math.max(6,Math.min(44,Math.floor((bot-top)/step)));
+  const AG=SET.lanes?agentsNow():new Map(),folds=[];
+  // the current step sits at 60% height: older steps above it, upcoming ones (in replay) dim below.
+  // Live 2D with older subagents to show has nothing upcoming, so it sits low and gives them the room
+  const deep=mode==="live"&&[...AG.values()].some(a=>c-a.i0>M*.5);
+  const before=V3?M-11:Math.floor(M*(deep?.8:.6)),gap=(bot-top)/M;
   const cy=top+(before+.5)*gap,lmid=(mid+cy)/2;
   const lx=narrow?W*.27:Math.max(150,W*.2),rx=W-lx,font=narrow?9:10,lh=narrow?12:13.5;
-  // subagents run in lanes beside the spine, alternating sides; a lane branches off at its spawning step
-  const sas=SET.lanes?[...new Set(nodes.filter(n=>n.e.sa!=null).map(n=>n.e.sa))].sort((a,b)=>a-b):[];
-  const lw=Math.max(10,Math.min(26,(sx-lx)*.5/Math.max(1,Math.ceil(sas.length/2))));
-  const lanes=new Map(sas.map((sa,k)=>[sa,{k,x:sx+(k%2?-1:1)*lw*(1+(k>>1)),l:"",first:null,last:null,spawn:null}]));
-  nodes.forEach(n=>{const ln=n.e.sa!=null?lanes.get(n.e.sa):null;n.x=ln?ln.x:sx;
-    if(ln){if(n.e.sl)ln.l=n.e.sl;if(!ln.first)ln.first=n;ln.last=n}
+  // one spine's steps, its newest at the current-step height; d = steps behind that newest one. Every
+  // subagent stays on the graph: when one is older than the recent steps, the history before them is
+  // folded down to where each subagent forked and rejoined (the picked-out one keeps all its steps)
+  const column=th=>{const mine=j=>th==null||E[j].th===th;
+    const back=n=>{const p=[];if(c>=0)for(let j=c;j>=0&&p.length<=n;j--){if(!mine(j)||(E[j].k==="th"&&j!==c))continue;p.push(j)}return p.reverse()};
+    const kids=[...AG.values()].filter(a=>th==null||a.th===th);
+    let recent=back(before);
+    // the more there are to fit, the shorter the recent stretch
+    if(kids.some(a=>a.i0<recent[0]))recent=back(Math.min(before,V3?Math.max(8,40-3*kids.length):Math.max(6,Math.floor(before*.3),before-3*kids.length)));
+    const from=recent[0]??0,old=new Set();
+    for(const a of kids)if(a.i0<from)for(const k of a.sa===HI?[a.i0,...a.steps.slice(-60)]:[a.i0,a.at])if(k!=null&&k<from)old.add(k);
+    const older=[...old].sort((x,y)=>x-y),r=recent.length,o=older.length,total=r+o;
+    const edge=top+(before-(r-1)+.5)*gap,og=o?Math.min(gap,(edge-top)/o):0;
+    if(o)folds.push({th,y:edge-gap*.5,d:r-.5});
+    const after=[];for(let j=c+1;j<E.length&&after.length<M-before-1;j++){if(mine(j)&&E[j].k!=="th")after.push(j)}
+    const node=(j,d,y)=>({j,e:E[j],q:j,y,end:ends(E[j]),age:d/Math.max(1,total),d});
+    // folded steps also sit closer together in depth, so 3D keeps them in view
+    return older.map((j,i)=>node(j,r-1+(o-i)*(V3?.65:1),edge-(o-i)*og))
+      .concat(recent.map((j,k)=>node(j,r-1-k,top+(before-(r-1-k)+.5)*gap)),
+        after.map((j,k)=>({j,e:E[j],q:j,y:top+(before+1+k+.5)*gap,end:null,fut:true,d:-(k+1)})))};
+  const tgap=N?Math.min(340,(rx-lx)/N):0;
+  const tracks=N?shown.map((card,t)=>({n:card.n,card,t,x:sx+(t-(N-1)/2)*tgap,rgb:thRGB(card.n),head:null})):null;
+  let nodes;
+  if(tracks){const count={},seq=E.map(e=>count[e.th]=(count[e.th]||0)+1);  // a thread's own step number keeps its helix steady
+    nodes=tracks.flatMap(tr=>{const col=column(tr.n);col.forEach(n=>{n.tr=tr;n.q=seq[n.j]+tr.t*7});tr.head=col.filter(n=>!n.fut).pop()||null;return col}).sort((a,b)=>a.j-b.j)}
+  else nodes=column(null);
+  // subagents run in lanes beside their spine. Slots are packed by lifetime: ones that run at the same
+  // time sit side by side, and a finished one frees its slot for the next
+  const slots=new Map(),taken=new Map(),turns=new Map();
+  for(const a of [...AG.values()].sort((x,y)=>x.i0-y.i0)){const key=tracks?a.th:0,ends_=taken.get(key)||[],turn=turns.get(key)||0;taken.set(key,ends_);turns.set(key,turn+1);
+    // ones that follow each other take turns in different lanes, so they don't draw over each other
+    const free=k=>!(ends_[k]>=a.i0);let k=turn%(tracks?3:AG.size>6?6:2);if(!free(k)){k=0;while(!free(k))k++}ends_[k]=a.i1;slots.set(a.sa,k)}
+  const sas=[...new Set(nodes.filter(n=>n.e.sa!=null&&AG.has(n.e.sa)).map(n=>n.e.sa))];
+  const wide=Math.max(1,...sas.map(sa=>slots.get(sa)+1));
+  const lw=Math.max(14,Math.min(46,(sx-lx)*.6/Math.ceil(wide/2)));
+  const lanes=new Map();
+  const hi=sas.includes(HI)?HI:null;
+  sas.forEach(sa=>{const k=slots.get(sa),lane={k,a:AG.get(sa),first:null,last:null,spawn:null,join:null,tr:null,hi:sa===hi,dim:hi!=null&&sa!==hi};
+    const tr=tracks&&tracks.find(t=>t.n===lane.a.th);
+    if(tr){const dir=tr.t<(N-1)/2?-1:1;
+      Object.assign(lane,{tr,dir,left:dir<0,x:tr.x+dir*Math.min(42,tgap*.2)*(1+k*.7)})}
+    else Object.assign(lane,{left:k%2===1,x:sx+(k%2?-1:1)*lw*(1+(k>>1))});
+    lanes.set(sa,lane)});
+  nodes.forEach(n=>{const ln=n.e.sa!=null?lanes.get(n.e.sa):null;n.x=ln?ln.x:n.tr?n.tr.x:sx;
+    if(ln){if(!ln.first)ln.first=n;ln.last=n}
     if(n.e.sp!=null&&lanes.has(n.e.sp))lanes.get(n.e.sp).spawn=n});
+  // a finished subagent rejoins its spine at the parent's next step (or just past its own last one)
+  for(const ln of lanes.values())if(ln.a.state==="done"||ln.a.state==="failed"){
+    ln.join=nodes.find(n=>n.j>ln.last.j&&n.e.sa==null&&(!ln.tr||n.tr===ln.tr))||null}
+  if(hi!=null)for(const n of nodes)if(n.e.sa!==hi)n.end=null;  // the walls show only what that one read and ran
   const maxL=Math.floor((bot-top+60)/lh);
   const side=s=>{const m=new Map();nodes.forEach((n,k)=>{if(n.end&&n.end.s===s){const v=m.get(n.end.key);if(v)v.last=k;else m.set(n.end.key,{key:n.end.key,first:k,last:k,cur:false})}});
     let arr=[...m.values()];if(arr.length>maxL)arr=arr.sort((a,b)=>b.last-a.last).slice(0,maxL);arr.sort((a,b)=>a.first-b.first);
@@ -418,17 +494,22 @@ function rebuild(){
     L.c1x=L.x0+(L.x1-L.x0)*.5;L.c2x=L.x1-(L.x1-L.x0)*.42;L.col=col(n.e);L.cur=isCur;L.age=n.age;L.j=n.j;L.key=n.end.key;L.s=n.end.s;links.push(L)});
   // crossfade from the previous picture when the step changes (not on the first paint or a resize)
   if(!V3&&scene&&scene.c!==c){pg.setTransform(1,0,0,1,0,0);pg.clearRect(0,0,prevC.width,prevC.height);pg.drawImage(cache,0,0);fadeT0=performance.now();fadeMs=playing?Math.min(260,900/speed*.7):260}
-  const old=scene;scene={c,nodes,links,Ls,Rs,lx,rx,sx,top,bot,mid,gap,font,narrow,M,cy,lanes,cx:(nodes.find(n=>n.j===c)||{x:sx}).x};
+  const old=scene;scene={c,nodes,links,Ls,Rs,lx,rx,sx,top,bot,mid,gap,font,narrow,M,cy,lanes,tracks,tgap,folds,tags:[],cx:(nodes.find(n=>n.j===c)||{x:sx}).x};
+  // the camera moves to the other resting angle (higher up) only when the graph changes between one spine
+  // and several things side by side: threads, or a crowd of older subagents
+  const many=!!tracks||(folds.length>0&&lanes.size>3);
+  if(camMany!==many){camMany=many;Object.assign(C3,many?{yaw:-.12,pitch:.44}:{yaw:-.3,pitch:.2})}
   if(V3)fly3(old);else paint();if(mouse)hoverAt(mouse.x,mouse.y);startLoop();
 }
 function paint(){
   const s=scene,x=cg;x.setTransform(DPR,0,0,DPR,0,0);x.clearRect(0,0,W,H);
-  // spine and ribs
-  x.globalCompositeOperation="source-over";x.strokeStyle="#eee2cd";x.lineWidth=.6;
-  x.globalAlpha=.18;x.beginPath();x.moveTo(s.sx-3,s.top-14);x.lineTo(s.sx-3,s.bot+14);x.moveTo(s.sx+3,s.top-14);x.lineTo(s.sx+3,s.bot+14);x.stroke();
-  for(let k=0;k<s.M;k++){const y=s.top+(k+.5)*s.gap,d=Math.abs(y-s.mid)/(s.bot-s.top),w=18+d*150;
-    x.globalAlpha=.05;x.beginPath();x.moveTo(s.sx,y);x.bezierCurveTo(s.sx-w*.5,y-3,s.sx-w,y-14,s.sx-w*1.2,y-26);x.moveTo(s.sx,y);x.bezierCurveTo(s.sx+w*.5,y-3,s.sx+w,y-14,s.sx+w*1.2,y-26);x.stroke();
-    x.globalAlpha=.32;x.beginPath();x.moveTo(s.sx-8,y-4);x.lineTo(s.sx,y+1);x.lineTo(s.sx+8,y-4);x.stroke()}
+  // spine and ribs: one in a session, one per thread (in its own colour) in a project
+  x.globalCompositeOperation="source-over";x.lineWidth=.6;
+  for(const r of s.tracks||[{x:s.sx,rgb:null}]){x.strokeStyle=r.rgb?rgba(r.rgb,1):"#eee2cd";
+    x.globalAlpha=r.rgb?.5:.18;x.beginPath();x.moveTo(r.x-3,s.top-14);x.lineTo(r.x-3,s.bot+14);x.moveTo(r.x+3,s.top-14);x.lineTo(r.x+3,s.bot+14);x.stroke();
+    for(let k=0;k<s.M;k++){const y=s.top+(k+.5)*s.gap,d=Math.abs(y-s.mid)/(s.bot-s.top),w=18+d*150;
+      if(!r.rgb){x.globalAlpha=.05;x.beginPath();x.moveTo(r.x,y);x.bezierCurveTo(r.x-w*.5,y-3,r.x-w,y-14,r.x-w*1.2,y-26);x.moveTo(r.x,y);x.bezierCurveTo(r.x+w*.5,y-3,r.x+w,y-14,r.x+w*1.2,y-26);x.stroke()}
+      x.globalAlpha=.32;x.beginPath();x.moveTo(r.x-8,y-4);x.lineTo(r.x,y+1);x.lineTo(r.x+8,y-4);x.stroke()}}
   // envelope: a field of faint copper fibers from edge to edge, pinched through the current step
   x.globalCompositeOperation="lighter";x.lineWidth=.6;
   const wy=s.cy,NE=s.narrow?60:150,span=s.bot-s.top+80;
@@ -441,14 +522,14 @@ function paint(){
     for(let k=0;k<n;k++){const o=(k-(n-1)/2)*spread;x.globalAlpha=base*(1-Math.abs(k-(n-1)/2)/n*.9);
       x.beginPath();x.moveTo(l.x0,l.y0);x.bezierCurveTo(l.c1x,l.y0+o*4,l.c2x,l.y1+o*4,l.x1,l.y1);x.stroke()}}
   x.globalCompositeOperation="source-over";
-  // subagent lanes: a branch off the spine at the spawning step, the lane's own rail, its name alongside
-  x.font=`${s.font-1}px ${MONO}`;x.textBaseline="middle";x.textAlign="left";
-  for(const ln of s.lanes.values()){if(!ln.first)continue;const y1=ln.first.y,y0=ln.spawn?ln.spawn.y:Math.max(s.top-20,y1-40);
-    x.strokeStyle=COL.agent;x.lineWidth=1;x.globalAlpha=.6;x.beginPath();
-    if(ln.spawn){x.moveTo(s.sx,y0);x.bezierCurveTo(s.sx,y0+(y1-y0)*.6,ln.x,y0+(y1-y0)*.4,ln.x,y1)}else{x.setLineDash([2,3]);x.moveTo(ln.x,y0);x.lineTo(ln.x,y1);x.stroke();x.setLineDash([]);x.beginPath();x.moveTo(ln.x,y1)}
-    x.lineTo(ln.x,ln.last.y);x.stroke();
-    const room=Math.max(ln.last.y-y1,60),t=clip("⤷ "+ln.l,Math.max(8,Math.floor(room/(s.font*.62))));
-    x.save();x.translate(ln.x+(ln.k%2?-5:5),y1+3);x.rotate(Math.PI/2);x.globalAlpha=.9;x.fillStyle=COL.agent;x.textBaseline=ln.k%2?"bottom":"top";x.fillText(t,0,0);x.restore()}
+  // subagents: a branch off the spine where it was spawned, its own rail, and back in when it is done
+  for(const ln of s.lanes.values()){if(!ln.first)continue;const y1=ln.first.y,y0=ln.spawn?ln.spawn.y:Math.max(s.top-20,y1-40),from=ln.tr?ln.tr.x:s.sx;
+    const st=laneStyle(ln.a.state,ln);x.strokeStyle=st.c;x.lineWidth=st.w;x.globalAlpha=st.al;x.setLineDash(st.dash);x.beginPath();
+    if(ln.spawn){x.moveTo(from,y0);x.bezierCurveTo(from,y0+(y1-y0)*.6,ln.x,y0+(y1-y0)*.4,ln.x,y1)}else{x.moveTo(ln.x,Math.max(s.top-20,y1-30));x.lineTo(ln.x,y1)}
+    x.lineTo(ln.x,ln.last.y);
+    if(ln.a.state==="done"||ln.a.state==="failed"){const a=ln.last.y,b=ln.join&&ln.join.y>a?ln.join.y:a+Math.max(14,s.gap*1.5);
+      x.bezierCurveTo(ln.x,a+(b-a)*.6,from,a+(b-a)*.4,from,b);x.stroke();x.setLineDash([]);x.fillStyle=st.c;x.beginPath();x.arc(from,b,2.6,0,7);x.fill()}
+    else{x.stroke();x.setLineDash([])}}
   // nodes
   for(const n of s.nodes){const e=n.e;x.globalAlpha=n.j===s.c?0:n.fut?.3:.95;
     if(e.sa!=null){if(e.k!=="th"){x.fillStyle=col(e);x.fillRect(n.x-1.5,n.y-1.5,3,3)}x.strokeStyle=COL.agent;x.lineWidth=1;x.strokeRect(n.x-3,n.y-3,6,6)}
@@ -476,8 +557,51 @@ function paint(){
   if(!s.narrow){const ly=s.Ls.size?[...s.Ls.values()][0].y:s.mid,ry=s.Rs.size?[...s.Rs.values()][0].y:s.mid;
     box(s.lx-128,Math.max(26,ly-56),"INPUTS",`signals: ${s.Ls.size}`,"reads · prompts");
     box(s.rx+10,Math.max(26,ry-56),"OUTPUTS",`targets: ${s.Rs.size}`,"writes · runs · agents")}
+  // each thread's name and state under its newest step; tap one for that thread alone
+  s.tags=[];for(const tr of s.tracks||[]){const tight=s.tgap<170;
+    s.tags.push({n:tr.n,b:trackTag(x,tr,tr.x,s.cy+30+(tight?(tr.t%2)*36:0),tight?Math.min(200,s.tgap*2-8):s.tgap-14,1)})}
+  for(const f of s.folds){const tr=s.tracks&&s.tracks.find(t=>t.n===f.th),fx=tr?tr.x:s.sx;
+    x.globalAlpha=.7;x.strokeStyle="#6b5d4e";x.lineWidth=1;x.setLineDash([2,4]);x.beginPath();x.moveTo(fx-44,f.y);x.lineTo(fx+44,f.y);x.stroke();x.setLineDash([]);
+    x.font=`8.5px ${MONO}`;x.textAlign="center";x.textBaseline="bottom";x.fillStyle="#8a7a66";x.fillText("↑ earlier, folded",fx,f.y-2)}
+  laneTags(x,[...s.lanes.values()].filter(ln=>ln.last).map(ln=>({ln,px:ln.x,py:ln.last.y,al:1})),s.tags);
   x.globalAlpha=1;
 }
+const laneStyle=(state,ln)=>{const s=state==="run"?{c:COL.agent,w:1.8,al:.95,dash:[]}:state==="failed"?{c:COL.err,w:1.4,al:.9,dash:[]}
+    :state==="done"?{c:"#c4ad8e",w:1.3,al:.8,dash:[]}:{c:"#6b5d4e",w:1,al:.7,dash:[3,3]};
+  if(ln?.dim)s.al*=.25;if(ln?.hi){s.w+=1.2;s.al=1;if(state==="done")s.c="#ffe2a8"}return s};
+// a name for every lane: running ones say what they are doing, finished ones just their name. Each is
+// placed clear of the others and of the thread names, trying further out when it is crowded
+function laneTags(x,list,tags){const narrow=W<760,boxes=tags.map(t=>t.b),ban=$("#alert");
+  // keep names out from under the status banner
+  if(ban.offsetWidth)boxes.push([ban.offsetLeft-ban.offsetWidth/2,ban.offsetTop,ban.offsetLeft+ban.offsetWidth/2,ban.offsetTop+ban.offsetHeight]);
+  list.sort((p,q)=>(q.ln.hi-p.ln.hi)||(q.ln.a.state==="run")-(p.ln.a.state==="run")||q.ln.a.i0-p.ln.a.i0);
+  for(const{ln,px,py,al}of list){const a=ln.a,run=a.state==="run",two=run||ln.hi;
+    const t1=clip(`${AMARK[a.state]} ${a.label}`,narrow?18:30),t2=ln.hi?`${ASTATE[a.state]} · ${a.calls} calls · tap to close`:run?clip(a.now||"starting",narrow?22:38):"";
+    x.font=`600 ${narrow?9:10}px ${MONO}`;let w=x.measureText(t1).width;x.font=`${narrow?8.5:9}px ${MONO}`;w=Math.max(w,x.measureText(t2).width)+12;
+    const h=two?28:15,side=ln.left?-1:1,at=(dir,out)=>Math.max(4,Math.min(W-4-w,dir<0?px-12-w-out:px+12+out));let b=null;
+    find:for(const[dir,out]of[[side,0],[side,w+8],[-side,0],[side,2*w+16],[-side,w+8]])for(const dy of[0,-1,1,-2,2,-3,3,-4,4,-5,5]){
+      const x0=at(dir,out),y=py-h/2+dy*(h+2),q=[x0,y,x0+w,y+h];
+      if(y<(narrow?46:34)||y+h>H-62||boxes.some(o=>q[0]<o[2]&&q[2]>o[0]&&q[1]<o[3]&&q[3]>o[1]))continue;b=q;break find}
+    if(!b)continue;boxes.push(b);tags.push({sa:a.sa,b});
+    const st=laneStyle(a.state,ln),y=b[1],fade=al*(ln.dim?.35:1);
+    x.globalAlpha=.45*fade;x.strokeStyle=st.c;x.lineWidth=1;x.beginPath();x.moveTo(px,py);x.lineTo(b[0]>px?b[0]:b[2],y+h/2);x.stroke();
+    x.globalAlpha=(two?.94:.85)*fade;x.fillStyle="#0a0806";x.fillRect(b[0],y,w,h);x.strokeRect(b[0]+.5,y+.5,w-1,h-1);
+    x.globalAlpha=fade;x.textAlign="left";x.textBaseline="middle";x.font=`600 ${narrow?9:10}px ${MONO}`;x.fillStyle=run?"#ffd9cc":st.c;x.fillText(t1,b[0]+6,y+(two?9:8));
+    if(two){x.font=`${narrow?8.5:9}px ${MONO}`;x.fillStyle="#a3907a";x.fillText(t2,b[0]+6,y+20)}}
+  x.globalAlpha=1}
+// a running subagent's newest step beats
+function laneHead(x,px,py,now,k){const pul=RM?0:(Math.sin(now/240)+1)/2,r=(7+pul*6)*k,gr=x.createRadialGradient(px,py,0,px,py,r);
+  gr.addColorStop(0,rgba("240,143,107",.9));gr.addColorStop(1,rgba("240,143,107",0));x.globalAlpha=1;x.fillStyle=gr;x.beginPath();x.arc(px,py,r,0,7);x.fill()}
+function trackTag(x,tr,cx,y,maxW,alpha){const c=tr.card,fit=t=>{while(t.length>4&&x.measureText(t).width>maxW-16)t=t.slice(0,-2)+"…";return t};
+  x.font=`600 10.5px ${MONO}`;const t=fit(c.title),w1=x.measureText(t).width;
+  x.font=`9px ${MONO}`;const st=fit(`${TSTATE[c.state]||c.state} · ${thAge(c)}`),w=Math.max(w1,x.measureText(st).width)+16,bx=Math.max(4,Math.min(W-4-w,cx-w/2));
+  x.globalAlpha=.92*alpha;x.fillStyle="#0a0806";x.fillRect(bx,y,w,31);x.strokeStyle=rgba(tr.rgb,.85);x.lineWidth=1;x.strokeRect(bx+.5,y+.5,w-1,30);
+  x.globalAlpha=alpha;x.textAlign="left";x.textBaseline="middle";x.fillStyle="#a3907a";x.fillText(st,bx+8,y+22);
+  x.font=`600 10.5px ${MONO}`;x.fillStyle=rgba(tr.rgb,1);x.fillText(t,bx+8,y+10);return[bx,y,bx+w,y+31]}
+// the newest step of each other thread: a core in the thread's colour, beating while it works
+function trackHead(x,tr,px,py,now,k){const busy=tr.card.state==="work",pul=RM?0:busy?(Math.sin(now/300+tr.t)+1)/2:0,r=(11+pul*8)*k;
+  const gr=x.createRadialGradient(px,py,0,px,py,r);gr.addColorStop(0,rgba(tr.rgb,busy?.75:.45));gr.addColorStop(1,rgba(tr.rgb,0));
+  x.globalAlpha=1;x.fillStyle=gr;x.beginPath();x.arc(px,py,r,0,7);x.fill();x.fillStyle=rgba(tr.rgb,1);x.beginPath();x.arc(px,py,3.4*k,0,7);x.fill()}
 function spawn(l,n,burst){for(let k=0;k<n;k++)parts.push({l,t:burst?-k*.045:-Math.random()*.3,v:(burst?.9:.45)+Math.random()*.35,o:(Math.random()-.5)*(l.cur?8:4),a:burst?1:.7});if(parts.length>260)parts.splice(0,parts.length-260)}
 // ---------- life: the stage breathes with the session's state and flares on every event ----------
 let fpsN=0,fpsT=0,lastF=0,stream=0,energy=0,rings=[],sparkAcc=0,beatT=0,eegAcc=0,eegHead=0,TS=null;
@@ -527,10 +651,12 @@ function drawFrame(now){
   const sy=((now/6000)%1)*(H+160)-80;gr=g.createLinearGradient(0,sy-60,0,sy+60);
   gr.addColorStop(0,rgba(tint,0));gr.addColorStop(.5,rgba(tint,.025+.035*energy));gr.addColorStop(1,rgba(tint,0));g.fillStyle=gr;g.fillRect(0,sy-60,W,120);
   // current down the spine: bright dashes fall along both rails into the current step
-  if(st!=="idle"){const per=st==="wait"?3.4:1.25/(1+energy*.9),n=st==="wait"?1:3;g.lineWidth=1.3;
-    for(let q=0;q<n;q++){const f=(now/1000/per+q/n)%1,y=scene.top-14+f*(cy-scene.top+14),len=30+energy*30;
-      gr=g.createLinearGradient(0,y-len,0,y);gr.addColorStop(0,rgba(tint,0));gr.addColorStop(1,rgba(tint,(slow?.35:.75)*(.4+.6*f)));
-      g.strokeStyle=gr;g.beginPath();g.moveTo(scene.sx-3,y-len);g.lineTo(scene.sx-3,y);g.moveTo(scene.sx+3,y-len);g.lineTo(scene.sx+3,y);g.stroke()}}
+  // in a project, dashes fall only on the spines of the threads that are working
+  const falls=scene.tracks?scene.tracks.filter(t=>t.card.state==="work").map(t=>[t.x,t.rgb]):[[scene.sx,tint]];
+  if(st!=="idle"){const per=st==="wait"&&!scene.tracks?3.4:1.25/(1+energy*.9),n=st==="wait"&&!scene.tracks?1:3;g.lineWidth=1.3;
+    for(const[fx,fc]of falls)for(let q=0;q<n;q++){const f=(now/1000/per+q/n)%1,y=scene.top-14+f*(cy-scene.top+14),len=30+energy*30;
+      gr=g.createLinearGradient(0,y-len,0,y);gr.addColorStop(0,rgba(fc,0));gr.addColorStop(1,rgba(fc,(slow&&!scene.tracks?.35:.75)*(.4+.6*f)));
+      g.strokeStyle=gr;g.beginPath();g.moveTo(fx-3,y-len);g.lineTo(fx-3,y);g.moveTo(fx+3,y-len);g.lineTo(fx+3,y);g.stroke()}}
   // hovered step or label: light up its bundles
   if(hov&&hov.links.length){g.strokeStyle="#ffe2a8";g.lineWidth=.8;
     for(const l of hov.links)for(let k=0;k<7;k++){const o=(k-3)*2.6;g.globalAlpha=.16*(1-Math.abs(k-3)/4);g.beginPath();g.moveTo(l.x0,l.y0);g.bezierCurveTo(l.c1x,l.y0+o*4,l.c2x,l.y1+o*4,l.x1,l.y1);g.stroke()}}
@@ -552,6 +678,8 @@ function drawFrame(now){
     gr=g.createLinearGradient(rx-hw,0,rx+hw,0);gr.addColorStop(0,rgba(tint,0));gr.addColorStop(.5,rgba(tint,1));gr.addColorStop(1,rgba(tint,0));
     g.globalAlpha=(1-p)*.6;g.strokeStyle=gr;g.lineWidth=1.2;g.beginPath();g.moveTo(rx-hw,r.y);g.lineTo(rx+hw,r.y);g.stroke()}
   g.globalCompositeOperation="source-over";
+  for(const tr of scene.tracks||[])if(tr.head&&tr.head.j!==scene.c)trackHead(g,tr,tr.head.x,tr.head.y,now,1);
+  for(const ln of scene.lanes.values())if(ln.a.state==="run"&&ln.last&&ln.last.j!==scene.c)laneHead(g,ln.x,ln.last.y,now,1);
   // the current step: a glowing core inside two counter-rotating reticles
   if(cn){const er=cn.e.ok===false,c=er?"255,90,74":tint,pul=RM?0:running?(Math.sin(now/300)+1)/2:breath*.6,r=17+pul*9+energy*6;
     gr=g.createRadialGradient(cx,cn.y,0,cx,cn.y,r);gr.addColorStop(0,rgba(c,.6));gr.addColorStop(1,rgba(c,0));
@@ -584,8 +712,11 @@ function startLoop(){if(!raf)raf=requestAnimationFrame(frame)}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){lastF=0;startLoop()}});
 // ---------- hover cards: a step on the spine, or an input/output label ----------
 let mouse=null;
+const inBox=(b,x,y)=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3];
 function hit(x,y){const s=scene;if(!s)return null;if(V3)return hit3(x,y);
-  const tol=s.lanes.size?Math.max(6,Math.min(14,Math.abs([...s.lanes.values()][0].x-s.sx)/2)):28;
+  const tag=s.tags.find(t=>inBox(t.b,x,y));if(tag)return tag.sa!=null?{agent:tag.sa,links:[]}:{thread:tag.n,links:[]};
+  const first=s.lanes.size?[...s.lanes.values()][0]:null;
+  const tol=first?Math.max(6,Math.min(14,Math.abs(first.x-(first.tr?first.tr.x:s.sx))/2)):s.tracks?Math.min(28,s.tgap/2-2):28;
   {let best=null;for(const n of s.nodes)if(Math.abs(n.x-x)<tol&&(!best||Math.abs(n.y-y)<Math.abs(best.y-y)))best=n;
     if(best&&Math.abs(best.y-y)<Math.max(6,s.gap/2))return{n:best,links:s.links.filter(l=>l.j===best.j)}}
   const lh=s.narrow?6:7,pick=(m,isL)=>{for(const v of m.values())if(Math.abs(v.y-y)<lh&&(isL?x<s.lx+8&&x>s.lx-240:x>s.rx-8&&x<s.rx+240))return v};
@@ -594,9 +725,10 @@ function hit(x,y){const s=scene;if(!s)return null;if(V3)return hit3(x,y);
   return null}
 function hoverAt(x,y){const h=hit(x,y),same=h&&hov&&(h.n?h.n.j===hov.n?.j:h.v?.key===hov.v?.key&&h.side===hov.side);
   hov=h;cv.style.cursor=h?"pointer":"crosshair";card(h,x,y,!same);startLoop()}
-function card(h,x,y,rewrite){const el=$("#card");if(!h){el.classList.remove("on");return}
+function card(h,x,y,rewrite){const el=$("#card");if(!h||h.thread!=null||h.agent!=null){el.classList.remove("on");return}
   if(rewrite){if(h.n){const e=h.n.e,d=e.end?Date.parse(e.end)-tms(e):NaN;
-      el.innerHTML=`<div class="t">${esc((e.sa!=null?"⤷ "+e.sl+" / ":"")+what(e))}</div><div class="r">${esc(clip(tgt(e)||"—",160))}</div>
+      const th=allOn()&&threads().find(c=>c.n===e.th);
+      el.innerHTML=`<div class="t">${esc((th?th.title+" / ":"")+(e.sa!=null?"⤷ "+e.sl+" / ":"")+what(e))}</div><div class="r">${esc(clip(tgt(e)||"—",160))}</div>
         <div class="m">${esc(clock(tms(e)))} · #${h.n.j+1}${e.k==="tc"?` · ${e.ok===false?"<span class='rd'>fault</span>":e.ok?"ok "+esc(secs(d)):"running"}`:""}${e.c?" · "+fmt(e.c)+" ctx":""}</div>`}
     else{const all=[];for(let j=0;j<=ci();j++){const en=ends(E[j]);if(en&&en.s===h.side&&en.key===h.v.key)all.push(j)}
       el.innerHTML=`<div class="t">${esc(h.side==="L"?"input":"output")}</div><div class="r">${esc(clip(h.v.key,160))}</div>
@@ -606,6 +738,7 @@ function card(h,x,y,rewrite){const el=$("#card");if(!h){el.classList.remove("on"
 cv.addEventListener("mousemove",ev=>{const r=cv.getBoundingClientRect();mouse={x:ev.clientX-r.left,y:ev.clientY-r.top};if(C3.drag){card(null);return}hoverAt(mouse.x,mouse.y)});
 cv.addEventListener("mouseleave",()=>{mouse=null;hov=null;card(null);cv.style.cursor="crosshair"});
 cv.addEventListener("click",ev=>{if(C3.moved){C3.moved=false;return}if(performance.now()-popClosedAt<600)return;const r=cv.getBoundingClientRect(),h=hit(ev.clientX-r.left,ev.clientY-r.top);if(!h)return;
+  if(h.thread!=null)return setThread(h.thread);if(h.agent!=null)return pickAgent(h.agent);
   if(h.n)manual(h.n.j);else{let last=-1;for(let j=0;j<=ci();j++){const en=ends(E[j]);if(en&&en.s===h.side&&en.key===h.v.key)last=j}if(last>=0)manual(last)}});
 
 // ---------- timeline (idle gaps over a minute fold to a fixed width) ----------
@@ -638,15 +771,16 @@ function nw(i){const now=performance.now();let t=seen.get(i);if(t==null){t=now;s
   return a<900?{c:" new",s:`animation-delay:-${a|0}ms`}:{c:"",s:""}}
 function derive(c){
   const st={calls:0,err:0,turns:0,ctx:0,prev:0,peak:0,cat:{},pods:new Map(),series:[],chat:[],queue:[]};
+  const said=new Set();
   for(let j=0;j<=c;j++){const e=E[j];
-    if(e.sa==null&&e.c){if(e.c!==st.ctx){st.prev=st.ctx;st.ctx=e.c}if(e.c>st.peak)st.peak=e.c;st.series.push(e.c)}
-    if(e.k==="u"&&e.sa==null)st.turns++;
+    if(e.sa==null&&e.c&&(!allOn()||e.th===session.lead)){if(e.c!==st.ctx){st.prev=st.ctx;st.ctx=e.c}if(e.c>st.peak)st.peak=e.c;st.series.push(e.c)}
+    if(e.k==="u"&&e.sa==null&&!said.has(e.x)){said.add(e.x);st.turns++}
     if(e.k==="tc"&&e.sp!=null&&!st.pods.has(e.sp))st.pods.set(e.sp,{l:e.tg||"subagent",calls:0,ctx:0,done:false});
     if(e.sa!=null){let p=st.pods.get(e.sa);if(!p){p={l:e.sl,calls:0,ctx:0,done:false};st.pods.set(e.sa,p)}if(e.sl)p.l=e.sl;if(e.c)p.ctx=e.c;
       if(isHB(e))p.done=true;else if(e.k==="tc")p.calls++}
     if(e.k==="tc"&&!isHB(e)){st.calls++;st.cat[e.cat]=(st.cat[e.cat]||0)+1;if(e.ok===false)st.err++}}
   for(let j=c;j>=0&&(st.chat.length<5||st.queue.length<9);j--){const e=E[j];
-    if((e.k==="u"||e.k==="say")&&e.sa==null&&st.chat.length<5)st.chat.push(e);
+    if((e.k==="u"||e.k==="say")&&e.sa==null&&st.chat.length<5&&!st.chat.some(a=>a.k===e.k&&a.x===e.x))st.chat.push(e);
     if(e.k==="tc"&&!isHB(e)&&e.cat!=="plan"&&st.queue.length<9)st.queue.push(j)}
   return st;
 }
@@ -655,7 +789,7 @@ const tgt=x=>!x?"":x.k==="tc"?(isHB(x)?"final report to the main agent":x.tg):x.
 function panels(){
   const c=ci(),e=E[c],st=derive(c),t0=E.length?tms(E[0]):0,tc=e?tms(e):t0;
   $("#sub").textContent=[session?.project||"no session",`${E.length} events`,`${scene?scene.links.length:0} links`,session?.branch].filter(Boolean).join(" / ");
-  $("#ptitle").textContent="# "+(session?.title||"waiting for a session");
+  $("#ptitle").textContent="# "+(allOn()?`${session.project} · ${threads().length} threads`:thCard()?.title||session?.title||"waiting for a session");
   metUI();
   $("#ovl").textContent=`trace / ${scene?scene.nodes.length:0} steps · ${st.calls} calls`+(st.err?` · ${st.err} faults`:"");
   $("#ovr").textContent=`ctx ${st.ctx?fmt(st.ctx):"—"}`+(st.prev?`  ·  Δ ${st.ctx>=st.prev?"+":""}${fmt(st.ctx-st.prev)}`:"");
@@ -680,8 +814,8 @@ function panels(){
       ${e.sa!=null?`<dt>agent</dt><dd>${esc(e.sl)}</dd>`:""}</dl>`}
   else $("#p3").innerHTML=`<div class="empty">nothing selected</div>`;
   // 04 subagents
-  const pods=[...st.pods.values()];$("#h4").textContent=`${pods.length} spawned`;
-  $("#p4").innerHTML=pods.length?pods.slice(-8).map(p=>`<div class="row" style="grid-template-columns:minmax(0,1fr) 4.5em 3.5em 3.8em"><span>${esc(p.l)}</span><span class="dim">${p.calls} calls</span><span class="dim">${p.ctx?fmt(p.ctx):"—"}</span><span class="${p.done?"dim":"au"}">${p.done?"done":"running"}</span></div>`).join(""):`<div class="empty">no subagents in this session</div>`;
+  const pods=[...st.pods].map(([sa,p])=>({sa,...p}));$("#h4").textContent=`${pods.length} spawned`;
+  $("#p4").innerHTML=pods.length?pods.slice(-8).map(p=>`<div class="row" data-sa="${p.sa}" title="Pick this subagent out on the graph" style="cursor:pointer;grid-template-columns:minmax(0,1fr) 4.5em 3.5em 3.8em"><span>${esc(p.l)}</span><span class="dim">${p.calls} calls</span><span class="dim">${p.ctx?fmt(p.ctx):"—"}</span><span class="${p.done?"dim":"au"}">${p.done?"done":"running"}</span></div>`).join(""):`<div class="empty">no subagents in this session</div>`;
   // 05 context
   $("#h5").textContent=st.peak?`peak ${fmt(st.peak)}`:"";
   const S=st.series,n=Math.min(S.length,140);let pts="";
@@ -727,6 +861,8 @@ function hist(c){const m=$("#hist"),w=m.clientWidth,h=54;if(!w)return;m.width=Ma
 // a turn ends on the reply that closes it (fin); a question or plan awaiting approval is "ask";
 // a turn with nothing new for 10 minutes is "idle" (a long tool, or a session that stopped)
 function turnState(){let last=null,ask=null,start=null;
+  if(allOn()){const T=threads(),has=k=>T.some(c=>c.state===k);
+    return{s:has("ask")?"ask":has("work")?"work":"wait",t:Math.max(...T.map(c=>c.active||0))*1000}}
   for(let j=E.length-1,n=0;j>=0&&n<600;j--,n++){const e=E[j];if(e.sa!=null)continue;last=last||e;
     if(!ask&&e.k==="tc"&&e.cat==="ask"&&e.ok===undefined)ask=e;if(e.k==="u"&&!e.fin){start=e;break}}
   if(!last)return null;
@@ -763,10 +899,10 @@ function alertUI(){const el=$("#alert");let cls="",txt="";
   $("#stage").dataset.st=mode==="live"?(TS?.s||"idle"):"work"}
 let stSig="";
 function statusUI(){const t=session?.title||"",live=mode==="live",ts=live?turnState():null,el=$("#st");TS=ts;
-  const cls=ts?ts.s:"",txt=ts?`<i></i>${STATE[ts.s]} · ${ago(Date.now()-ts.t)}`:live?"":`replay · ${ci()+1}/${E.length}`;
+  const cls=ts?ts.s:"",txt=ts?`<i></i>${ts.w||STATE[ts.s]} · ${ago(Date.now()-ts.t)}`:live?"":`replay · ${ci()+1}/${E.length}`;
   const sig=cls+txt;if(sig!==stSig){stSig=sig;el.className=cls;el.innerHTML=txt;$("#prompt").className=live&&cls==="work"?"work":""}
   const mark={work:"●",wait:"○",ask:"?",idle:"·"}[cls];
-  const title=(mark?`${mark} ${STATE[cls]} — `:"")+(t||"Agent Brain");if(document.title!==title)document.title=title;
+  const title=(mark?`${mark} ${ts.w||STATE[cls]} — `:"")+(t||"Agent Brain");if(document.title!==title)document.title=title;
   metUI();lightsUI();alertUI()}
 setInterval(statusUI,1000);
 
@@ -783,6 +919,38 @@ $("#spd").onclick=()=>{speed=speed>=8?1:speed*2;panelsSoon()};
 document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey||ev.target.closest?.("#sets"))return;
   if(ev.key==="ArrowRight")manual(ci()+1);else if(ev.key==="ArrowLeft")manual(ci()-1);
   else if(ev.key===" "&&!ev.target.closest("button")){ev.preventDefault();play()}else if(ev.key==="l"||ev.key==="L")goLive();else if(ev.key==="v"||ev.key==="V")setView(!V3)});
+
+// ---------- Projects threads: they run in parallel, each a spine of its own on the same graph ----------
+let thFor=null,thSig="";
+const THRGB=["240,180,74","143,196,255","143,209,158","213,155,240","240,143,107","127,224,216"],thRGB=n=>THRGB[n%THRGB.length];
+const TSTATE={work:"working",ask:"waiting on you",review:"ready for review",done:"done",idle:"idle",resolved:"resolved",wait:"idle"};
+// the fleet card is the freshest (states change without new events); the session's own list covers older ones
+function threads(){const f=typeof fleetRaw!=="undefined"&&fleetRaw?.sessions?.find(c=>c.id===session?.id);
+  const t=f&&Array.isArray(f.threads)?f.threads:session?.threads;return Array.isArray(t)?t:[]}
+const multi=()=>threads().length>1;
+const allOn=()=>TH==null&&multi();
+const thCard=()=>TH==null?null:threads().find(c=>c.n===TH);
+const thAge=c=>{const a=age(Date.now()/1000-c.active);return a==="now"?a:a+" ago"};
+// the spines on the graph: the most recently active threads (resolved ones left out), oldest on the left
+function trackThreads(c){const here=E[c]?.th,upTo=new Set();for(let j=0;j<=c;j++)upTo.add(E[j].th);
+  return threads().filter(t=>upTo.has(t.n)&&(t.state!=="resolved"||t.n===here)).sort((a,b)=>(b.n===here)-(a.n===here)||b.active-a.active).slice(0,6).sort((a,b)=>a.n-b.n)}
+function setThread(n){if(n===TH)return;TH=n;HI=null;mode="live";playing=false;clearTimeout(tm);pickE();cur=E.length-1;card(null);hov=null;
+  parts=[];rings=[];seen.clear();scene=null;C3.focus=null;C3.zShift=0;buildTL();tkReset(E.slice(-30));stSig="";rebuild();drawTL();panelsSoon();vaultSoon(300);
+  thSig="";renderThreads();statusUI()}
+// stays on the same graph: the subagent's steps unfold in its lane and the others dim; again to close
+function pickAgent(sa){HI=HI===sa?null:sa;card(null);hov=null;rebuild();panelsSoon()}
+$("#p4").addEventListener("click",ev=>{const r=ev.target.closest("[data-sa]");if(r&&SET.lanes)pickAgent(+r.dataset.sa)});
+function renderThreads(){const bar=$("#thr"),on=multi();
+  if(!on&&TH!=null&&session?.threads)return setThread(null);
+  bar.hidden=!on;if(!on)return;
+  const T=[...threads()].sort((a,b)=>(a.state==="resolved")-(b.state==="resolved")||a.n-b.n);
+  const sig=JSON.stringify([TH,T.map(c=>[c.n,c.title,c.state,c.done,c.total,thAge(c)])]);
+  if(sig===thSig)return;thSig=sig;
+  bar.innerHTML=`<button data-n="" class="${TH==null?"sel":""}"><b>all threads</b><span>${T.length} on one graph</span></button>`
+    +T.map(c=>`<button data-n="${c.n}" class="t-${esc(c.state)}${TH===c.n?" sel":""}" style="--s:rgb(${thRGB(c.n)})"><b><i></i>${esc(c.title)}</b><span>${esc(TSTATE[c.state]||c.state)} · ${thAge(c)}${c.total?` · ${c.done}/${c.total}`:""}</span></button>`).join("");
+  if(allOn())rebuild()}  // the names and states drawn on the graph follow
+$("#thr").addEventListener("click",ev=>{const b=ev.target.closest("button[data-n]");if(b)setThread(b.dataset.n===""?null:+b.dataset.n)});
+setInterval(renderThreads,5000);
 
 // ---------- settings panel ----------
 const setsEl=$("#sets"),FMT={hist:v=>v+" steps",gap:v=>v,fog:v=>v<.85?"thick":v>1.6?"clear":"normal"};
@@ -806,19 +974,20 @@ $("#setb").onclick=()=>setsOpen(setsEl.hidden);$("#setx").onclick=()=>setsOpen(f
 $("#setr").onclick=()=>{SET={...SET_DEF};setSave();setsSync();for(const k in SET_DEF)setApply(k)};
 let popClosedAt=0;
 addEventListener("mousedown",ev=>{if(!setsEl.hidden&&!ev.target.closest("#sets,#setb")){setsOpen(false);popClosedAt=performance.now()}});
-addEventListener("keydown",ev=>{if(ev.key==="Escape"){setsOpen(false);fmenuOpen(false)}});
+addEventListener("keydown",ev=>{if(ev.key==="Escape"){setsOpen(false);fmenuOpen(false);if(HI!=null)pickAgent(HI)}});
 
 // ---------- link ----------
 function linkUI(){const live=link==="sse"||(link==="db"&&Date.now()-lastSync<600000);
   $("#ldot").className=live?"live":"";$("#ltxt").textContent=link==="sse"?"live · streaming":link==="db"?(live?"live link":"link idle"):link==="pending"?"linking…":"snapshot"}
 function ingest(list,reset){
+  if(session?.id!==thFor){thFor=session?.id;TH=null;HI=null}
   if(reset){by.clear();E=[];parts=[];rings=[];seen.clear();introT0=-1;fadeT0=0;scene=null;C3.dist=Math.max(C3.dist,1200);C3.zShift=0;C3.focus=null;kick(3)}
   newFaults=[];const fresh=merge(list);buildTL();
   if(reset)tkReset(E.slice(-30));else tkLive(fresh);
   if(!reset&&newFaults.length&&mode==="live"){const e=newFaults[newFaults.length-1];faultUntil=Date.now()+3200;
     faultTxt=`✕ fault · ${e.tool} · ${clip(e.tg||"",42)}`;const sg=$("#stage");sg.classList.remove("flt");void sg.offsetWidth;sg.classList.add("flt");alertUI()}
   if(mode==="live")cur=E.length-1;
-  rebuild();drawTL();panelsSoon();
+  rebuild();drawTL();panelsSoon();renderThreads();
   if(reset)vaultSoon(150);else if(fresh.length){vaultSoon(3000);if(mode==="live")vaultEvents(fresh)}
   if(!reset&&fresh.length&&mode==="live"&&scene){lastNew=performance.now();const ids=new Set(fresh.map(e=>e.i));for(const l of scene.links)if(ids.has(E[l.j]?.i))spawn(l,l.cur?18:8,true);kick(fresh.length)}
 }
@@ -832,7 +1001,7 @@ function connect(){if(es)es.close();link="pending";linkUI();
   es.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(_){return}lastSync=Date.now();
     let reset=!!d.reset;if(d.session){if(!session||session.id!==d.session.id)reset=true;session=d.session;
       // a pinned thread of a Projects project comes back as the whole project: pin the project instead
-      if(d.reset&&pin&&d.session.id!==pin){pin=d.session.id;history.replaceState(null,"","?session="+encodeURIComponent(pin));fleetSig="";fleetApply?.()}}
+      if(d.reset&&pin&&d.session.id!==pin){const one=d.session.threads?.find?.(c=>c.id===pin);if(one){thFor=d.session.id;TH=one.n}pin=d.session.id;history.replaceState(null,"","?session="+encodeURIComponent(pin));fleetSig="";fleetApply?.()}}
     if(!Array.isArray(d.ev))return;if(reset&&mode!=="live"){mode="live";playing=false;clearTimeout(tm)}ingest(d.ev,reset)};
   es.onerror=()=>{link=es.readyState===2?"snapshot":"pending";linkUI()}}
 async function hosted(){let t=0;while(!window.claude?.use&&t<50){await new Promise(r=>setTimeout(r,200));t++}
@@ -848,7 +1017,7 @@ let fleetSig="";const lastKey={},pingAt={};
 function fleetStart(){const fs=new EventSource("/fleet");
   fs.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(_){return}const now=Date.now();
     for(const c of d.sessions||[]){const k=JSON.stringify(c.last)+c.calls;if(lastKey[c.id]!==undefined&&lastKey[c.id]!==k)pingAt[c.id]=now;lastKey[c.id]=k}
-    fleetRaw=d;fleetApply()}}
+    fleetRaw=d;fleetApply();renderThreads()}}
 // hidden sessions: off the bar until they do something new; kept per browser in localStorage
 let fleetRaw=null,DISM=(()=>{try{return JSON.parse(localStorage.getItem("ab-dismissed"))||{}}catch(_){return{}}})();
 function dismSave(){try{localStorage.setItem("ab-dismissed",JSON.stringify(DISM))}catch(_){}}
@@ -1055,8 +1224,8 @@ const C3={yaw:-.3,pitch:.2,dist:1500,distT:500,tx:0,ty:-10,tz:-170,goal:{...HOME
 let G3=SET.gap,LX3=250,HY3=150,FLOOR3=-175;let stars3=null,P3=null;
 function setView(v){V3=v;try{localStorage.setItem("ab-view",v?"3d":"2d")}catch(_){}$("#v3b").textContent=v?"3D":"2D";$("#v3b").classList.toggle("on",v);
   $("#stage").classList.toggle("v3",v);if(v)C3.dist=Math.max(C3.dist,1100);fadeT0=0;rebuild()}
-function fly3(old){if(!old||!scene)return;const kc=scene.nodes.findIndex(n=>n.j===scene.c),kp=scene.nodes.findIndex(n=>n.j===old.c);
-  if(kc<0||kp<0||kc===kp)return;C3.zShift=Math.max(-8*G3,Math.min(8*G3,C3.zShift+(kc-kp)*G3))}
+function fly3(old){if(!old||!scene)return;const was=scene.nodes.find(n=>n.j===old.c);
+  if(!was||!was.d)return;C3.zShift=Math.max(-8*G3,Math.min(8*G3,C3.zShift+was.d*G3))}
 function cam3(){const cyw=Math.cos(C3.yaw),syw=Math.sin(C3.yaw),cp=Math.cos(C3.pitch),sp=Math.sin(C3.pitch);
   const px=C3.tx+C3.dist*syw*cp,py=C3.ty+C3.dist*sp,pz=C3.tz+C3.dist*cyw*cp;
   let fx=C3.tx-px,fy=C3.ty-py,fz=C3.tz-pz;const fl=Math.hypot(fx,fy,fz);fx/=fl;fy/=fl;fz/=fl;
@@ -1078,9 +1247,13 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
   x.setTransform(DPR,0,0,DPR,0,0);x.globalAlpha=1;x.globalCompositeOperation="source-over";x.clearRect(0,0,W,H);
   const nodes=scene.nodes,kc=Math.max(0,nodes.findIndex(n=>n.j===scene.c)),kOf=new Map();
   // subagents fly in their own lanes either side of the main helix
-  const nl=scene.lanes.size,lsp=Math.min(56,(LX3-70)/Math.max(1,Math.ceil(nl/2))),lane3=ln=>(ln.k%2?-1:1)*(48+lsp*(ln.k>>1));
-  const npos=nodes.map((n,k)=>{kOf.set(n.j,k);const ph=n.j*.42,ln=n.e.sa!=null?scene.lanes.get(n.e.sa):null,r=ln?.4:1;
-    return[(ln?lane3(ln):0)+Math.sin(ph)*24*r,Math.cos(ph)*17*r-(ln?22:0),-(kc-k)*G3+C.zShift]});
+  const nl=1+Math.max(-1,...[...scene.lanes.values()].map(l=>l.k)),lsp=Math.min(70,(LX3-80)/Math.max(1,Math.ceil(nl/2)));
+  // thread spines run side by side, spread across the room between the two walls
+  const nt=scene.tracks?scene.tracks.length:0,TG=nt?Math.min(300,LX3*(W<560?1.5:2)/nt):0,tx3=tr=>(tr.t-(nt-1)/2)*TG;
+  const lane3=ln=>ln.tr?tx3(ln.tr)+ln.dir*(78+46*ln.k):(ln.k%2?-1:1)*(62+lsp*(ln.k>>1));
+  const npos=nodes.map((n,k)=>{kOf.set(n.j,k);const ph=n.q*.42,ln=n.e.sa!=null?scene.lanes.get(n.e.sa):null,r=ln?.4:1;
+    const wob=nt?.35:1;  // thread spines wind less, so they read as parallel
+    return[(ln?lane3(ln):n.tr?tx3(n.tr):0)+Math.sin(ph)*24*r*wob,Math.cos(ph)*17*r*wob-(ln?22:0),-n.d*G3+C.zShift]});
   if(C.focus!=null){const k=kOf.get(C.focus);if(k==null)C.focus=null;else C.goal={x:npos[k][0],y:npos[k][1],z:npos[k][2]}}
   // glow where the tunnel vanishes, in the state's colour
   let gr;const vp=pj(K,0,0,-1900);
@@ -1115,15 +1288,24 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
   // the spine, with pulses running down it into the current step
   // one spine per lane: the main helix, and each subagent's rail branching off its spawning step
   const pn=npos.map(q=>pj(K,q[0],q[1],q[2])),prevK=new Map();x.lineWidth=1.2;
-  for(let k=0;k<pn.length;k++){const ln=scene.lanes.get(nodes[k].e.sa),key=ln?nodes[k].e.sa:"m";let pk=prevK.get(key);prevK.set(key,k);
+  for(let k=0;k<pn.length;k++){const ln=scene.lanes.get(nodes[k].e.sa),tr=nodes[k].tr,key=ln?nodes[k].e.sa:tr?"t"+tr.n:"m";let pk=prevK.get(key);prevK.set(key,k);
     if(pk==null&&ln)pk=ln.spawn?kOf.get(ln.spawn.j):null;
     const a=pk!=null&&pn[pk],b=pn[k];if(!a||!b)continue;
-    x.strokeStyle=ln?COL.agent:rgba(tint,1);x.globalAlpha=(nodes[k].fut?.12:ln?.55:.4)*fog(b[3]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
-  const path=[];for(let k=0;k<=kc&&k<nodes.length;k++)if(!scene.lanes.has(nodes[k].e.sa)||k===kc)path.push(k);
-  if(st!=="idle"&&path.length>1&&!RM){const per=slow?3.4:1.3/(1+energy*.9),n=slow?1:3,pl=path.length-1;
+    const ls=ln?laneStyle(ln.a.state,ln):null;x.setLineDash(ls?ls.dash:[]);
+    x.lineWidth=tr&&!ln?2.4:ls?ls.w:1.2;x.strokeStyle=ls?ls.c:rgba(tr?tr.rgb:tint,1);x.globalAlpha=(nodes[k].fut?.12:ls?ls.al:tr?.95:.4)*fog(b[3]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
+  x.setLineDash([]);
+  // finished subagents curve back into their spine
+  for(const ln of scene.lanes.values()){if(ln.a.state!=="done"&&ln.a.state!=="failed")continue;const k=kOf.get(ln.last.j);if(k==null)continue;
+    const A=npos[k],jk=ln.join?kOf.get(ln.join.j):null,B=jk!=null?npos[jk]:[ln.tr?tx3(ln.tr):0,0,A[2]+G3*1.5],st=laneStyle(ln.a.state,ln);
+    x.strokeStyle=st.c;x.lineWidth=st.w;x.beginPath();let on=false,al=0;
+    for(let i=0;i<=12;i++){const t=i/12,u=t*t*(3-2*t),p=pj(K,A[0]+(B[0]-A[0])*u,A[1]+(B[1]-A[1])*u,A[2]+(B[2]-A[2])*t);if(!p){on=false;continue}al=fog(p[3]);if(!on)x.globalAlpha=st.al*al;on?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]);on=true}
+    x.stroke();const e=pj(K,B[0],B[1],B[2]);if(e){x.globalAlpha=st.al*al;x.fillStyle=st.c;x.beginPath();x.arc(e[0],e[1],2.6,0,7);x.fill()}}
+  const along=(tr)=>{const p=[];nodes.forEach((n,k)=>{if(tr?n.tr===tr&&!n.fut&&!scene.lanes.has(n.e.sa):k<=kc&&(!scene.lanes.has(n.e.sa)||k===kc))p.push(k)});return p};
+  const runs=scene.tracks?scene.tracks.filter(t=>t.card.state==="work").map(t=>[along(t),t.rgb]):[[along(null),tint]];
+  for(const[path,pc0]of runs)if(st!=="idle"&&path.length>1&&!RM){const calm=slow&&!scene.tracks,per=calm?3.4:1.3/(1+energy*.9),n=calm?1:3,pl=path.length-1;
     for(let q=0;q<n;q++){const f=(now/1000/per+q/n)%1,fk=f*pl,k0=Math.floor(fk),t=fk-k0,a=npos[path[k0]],b=npos[path[Math.min(pl,k0+1)]];
       const p=pj(K,a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t);if(!p)continue;
-      gr=x.createRadialGradient(p[0],p[1],0,p[0],p[1],9*p[2]/s0+3);gr.addColorStop(0,rgba(tint,.9*(.3+.7*f)));gr.addColorStop(1,rgba(tint,0));x.globalAlpha=1;x.fillStyle=gr;x.beginPath();x.arc(p[0],p[1],9*p[2]/s0+3,0,7);x.fill()}}
+      gr=x.createRadialGradient(p[0],p[1],0,p[0],p[1],9*p[2]/s0+3);gr.addColorStop(0,rgba(pc0,.9*(.3+.7*f)));gr.addColorStop(1,rgba(pc0,0));x.globalAlpha=1;x.fillStyle=gr;x.beginPath();x.arc(p[0],p[1],9*p[2]/s0+3,0,7);x.fill()}}
   // running stream and synapse sparks along the links, as in 2D
   if(running){const curL=scene.links.filter(l=>l.cur&&l.P);stream+=dt;if(curL.length&&stream>.07){stream=0;spawn(curL[Math.floor(Math.random()*curL.length)],1,false)}}
   sparkAcc+=dt*{work:5,ask:2.5,wait:.9,idle:.25}[st]*(1+energy*2.5);
@@ -1135,16 +1317,12 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
       x.globalAlpha=p.a*(1-q*.32)*fog(r[3]);x.fillStyle=q?p.l.col:"#fff4dc";x.fillRect(r[0]-z/2,r[1]-z/2,z,z)}}
   x.globalCompositeOperation="source-over";
   // nodes, far to near
-  P3={nodes:[],labs:[]};
+  P3={nodes:[],labs:[],tags:[]};
   const ord=pn.map((p,k)=>k).filter(k=>pn[k]).sort((a,b)=>pn[b][3]-pn[a][3]);
   for(const k of ord){const n=nodes[k],p=pn[k],e=n.e,f=fog(p[3]),r=Math.max(1,Math.min(6.5,2.8*p[2]/s0*(e.k==="th"?.5:1)));
     x.globalAlpha=(n.fut?.3:.95)*f;if(k===kc){P3.nodes.push({x:p[0],y:p[1],n});continue}
     if(e.sa!=null){if(e.k!=="th"){x.fillStyle=col(e);x.fillRect(p[0]-r*.6,p[1]-r*.6,r*1.2,r*1.2)}x.strokeStyle=COL.agent;x.lineWidth=1;x.strokeRect(p[0]-r,p[1]-r,r*2,r*2)}else{x.fillStyle=col(e);x.beginPath();x.arc(p[0],p[1],r,0,7);x.fill()}
     P3.nodes.push({x:p[0],y:p[1],n})}
-  // lane names, at the newest visible step of each subagent
-  x.textBaseline="bottom";x.textAlign="center";
-  for(const ln of scene.lanes.values()){const k=ln.last&&kOf.get(ln.last.j),p=k!=null&&pn[k];if(!p)continue;
-    x.font=`${Math.max(8,Math.min(11,10*p[2]/s0)).toFixed(1)}px ${MONO}`;x.globalAlpha=.9*fog(p[3]);x.fillStyle=COL.agent;x.fillText(clip("⤷ "+ln.l,22),p[0],p[1]-9)}
   // wall headers
   for(const[sd,t1,t2]of[["L","INPUTS","reads · prompts"],["R","OUTPUTS","writes · runs · agents"]]){const p=pj(K,sd==="L"?-LX3:LX3,HY3+48,-20);if(!p)continue;
     const L=sd==="L",bx=L?p[0]-128:p[0]+10,by=p[1]-20;if(bx<4||bx+118>W-4)continue;x.globalAlpha=.92;x.fillStyle="#0a0806";x.fillRect(bx,by,118,40);x.strokeStyle="#33291f";x.lineWidth=1;x.strokeRect(bx+.5,by+.5,117,39);
@@ -1173,11 +1351,23 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
     if(!RM){x.strokeStyle=rgba(c,1);x.lineWidth=1;for(const[r2,dir,len,al]of[[11,1,1.1,.85],[18,-1,.55,.55]]){x.globalAlpha=al;
       for(let q=0;q<2;q++){const a=rot*2.4*dir+q*Math.PI;x.beginPath();x.arc(X0,Y0,r2,a,a+len);x.stroke()}}}
     // the active objective floats above the current step
-    if(OBJ&&OBJ.active&&mode==="live"){const p=pj(K,q0[0],HY3+92,q0[2]);if(p){let t=`OBJECTIVE ${String(OBJ.k+1).padStart(2,"0")}/${OBJ.total} ▸ ${clip(OBJ.active,48)}`;
+    if(OBJ&&OBJ.active&&mode==="live"&&!scene.tracks){const p=pj(K,q0[0],HY3+92,q0[2]);if(p){let t=`OBJECTIVE ${String(OBJ.k+1).padStart(2,"0")}/${OBJ.total} ▸ ${clip(OBJ.active,48)}`;
       x.font=`600 10.5px ${MONO}`;let tt=t;while(tt.length>12&&x.measureText(tt).width>W-48)tt=tt.slice(0,-2)+"…";t=tt;const tw=x.measureText(t).width,bx=Math.max(8,Math.min(W-tw-28,p[0]-tw/2-10));
       x.globalAlpha=.55;x.strokeStyle=rgba(tint,1);x.setLineDash([2,4]);x.beginPath();x.moveTo(p[0],p[1]+11);x.lineTo(X0,Y0-14);x.stroke();x.setLineDash([]);
       x.globalAlpha=.9;x.fillStyle="#0a0806";x.fillRect(bx,p[1]-11,tw+20,22);x.strokeStyle=rgba(tint,.8);x.strokeRect(bx+.5,p[1]-10.5,tw+19,21);
       x.globalAlpha=1;x.fillStyle=rgba(tint,1);x.textAlign="left";x.fillText(t,bx+10,p[1]+.5)}}}
+  // each thread's newest step and its name; tap a name for that thread alone
+  // the name hangs under the spine's near end (not under a subagent lane), and stays above the step banner
+  const heads=(scene.tracks||[]).map(tr=>[tr,pj(K,tx3(tr),0,C.zShift),tr.head&&pn[kOf.get(tr.head.j)]]).filter(h=>h[1]);
+  const apart=heads.length>1?Math.min(...heads.slice(1).map((h,i)=>Math.abs(h[1][0]-heads[i][1][0]))):W;
+  for(const[tr,at,p]of heads){if(p&&tr.head.j!==scene.c)trackHead(x,tr,p[0],p[1],now,Math.min(1.4,p[2]/s0));
+    const tight=apart<170,mw=tight?Math.max(110,Math.min(190,apart*2-8)):Math.min(280,apart-14),low=tight?(tr.t%2)*36:0;
+    P3.tags.push({n:tr.n,b:trackTag(x,tr,at[0],Math.min(at[1]+34+low,H-(tight?136:100)+low),mw,1)})}
+  const marks=[];for(const ln of scene.lanes.values()){const k=ln.last&&kOf.get(ln.last.j),p=k!=null&&pn[k];if(!p)continue;
+    if(ln.a.state==="run"&&ln.last.j!==scene.c)laneHead(x,p[0],p[1],now,Math.min(1.4,p[2]/s0));marks.push({ln,px:p[0],py:p[1],al:Math.max(.6,fog(p[3]))})}
+  for(const f of scene.folds){const tr=scene.tracks&&scene.tracks.find(t=>t.n===f.th),p=pj(K,tr?tx3(tr):0,-40,-f.d*G3+C.zShift);if(!p)continue;
+    x.globalAlpha=.9*fog(p[3]);x.font=`9px ${MONO}`;x.textAlign="center";x.textBaseline="top";x.fillStyle="#8a7a66";x.fillText("earlier, folded",p[0],p[1])}
+  laneTags(x,marks,P3.tags);
   const ma=C.focus!=null?.5:Math.max(0,1-(now-C.mark)/1400)*.8;
   if(ma>0){const T=[C.tx,C.ty,C.tz],c0=pj(K,...T);x.strokeStyle="#9fd0ff";x.lineWidth=1;
     for(const[a,b]of[[[-18,0,0],[18,0,0]],[[0,-18,0],[0,18,0]],[[0,0,-18],[0,0,18]]]){const p=pj(K,T[0]+a[0],T[1]+a[1],T[2]+a[2]),q=pj(K,T[0]+b[0],T[1]+b[1],T[2]+b[2]);
@@ -1187,7 +1377,7 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
   if(hov&&hov.n){const q=P3.nodes.find(o=>o.n===hov.n);if(q){x.globalAlpha=.9;x.strokeStyle="#ffe2a8";x.lineWidth=1;x.strokeRect(q.x-7.5,q.y-7.5,15,15)}}
   x.globalAlpha=1;x.globalCompositeOperation="source-over";
   return pc?pc[1]:H/2}
-function hit3(x,y){if(!P3)return null;let best=null,bd=144;for(const q of P3.nodes){const d=(q.x-x)**2+(q.y-y)**2;if(d<bd){bd=d;best=q}}
+function hit3(x,y){if(!P3)return null;const tag=P3.tags.find(t=>inBox(t.b,x,y));if(tag)return tag.sa!=null?{agent:tag.sa,links:[]}:{thread:tag.n,links:[]};let best=null,bd=144;for(const q of P3.nodes){const d=(q.x-x)**2+(q.y-y)**2;if(d<bd){bd=d;best=q}}
   if(best)return{n:best.n,links:scene.links.filter(l=>l.j===best.n.j)};
   for(const q of P3.labs){const b=q.b;if(x>=b[0]-4&&x<=b[2]+4&&y>=b[1]-3&&y<=b[3]+3)return{v:q.v,side:q.side,links:scene.links.filter(l=>l.s===q.side&&l.key===q.v.key)}}
   return null}
@@ -1230,7 +1420,9 @@ cv.addEventListener("wheel",ev=>{if(!V3||!(ev.ctrlKey||ev.metaKey))return;ev.pre
 // double-click a step to pivot on it (the pivot then rides along as the scene flies); empty space resets the camera
 function pivotAt(cx,cy){if(!V3)return;const r=cv.getBoundingClientRect(),h=hit3(cx-r.left,cy-r.top);
   if(h&&h.n){C3.focus=h.n.j;C3.distT=Math.min(C3.distT,230);startLoop();return}view3Reset()}
-function view3Reset(){Object.assign(C3,{yaw:-.3,pitch:.2,distT:500,focus:null,goal:{...HOME3}});startLoop()}
+// the resting camera: more from above and straighter on when there are several spines to tell apart
+const rest3=()=>scene?.tracks?{yaw:-.12,pitch:.44}:{yaw:-.3,pitch:.2};
+function view3Reset(){Object.assign(C3,{...rest3(),distT:500,focus:null,goal:{...HOME3}});startLoop()}
 cv.addEventListener("dblclick",ev=>pivotAt(ev.clientX,ev.clientY));
 // fly the pivot: W/S forward and back, A/D sideways, Q/E down and up, shift to go faster
 const FLYK="wasdqe";

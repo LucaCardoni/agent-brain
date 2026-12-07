@@ -60,6 +60,8 @@ If a phone cannot connect, a firewall may be in the way (for ufw:
   recently active session (its tab gets a faint underline); click a tab to pin it. The × on a tab
   hides it until it does something new. The sessions menu on the right lists every session from
   the last 3 hours, including hidden ones (with a show button) and ones too quiet for the bar.
+  Rewinding a chat in the desktop app copies it into a new transcript; the old copy is not listed,
+  and a link to it opens the chat. It comes back if you resume it again in a terminal.
 - **Whose turn.** Each session shows whether Claude is working, waiting for you (its turn has ended
   or you interrupted it), or asking you something (a question or a plan to approve). The browser
   tab title carries the followed session's state, so a background tab shows when you are needed.
@@ -79,14 +81,26 @@ If a phone cannot connect, a firewall may be in the way (for ufw:
 - **Settings.** The ⚙ button: how many steps of history the 3D view shows (10 to 300, default 60),
   the spacing between steps, fog, subagent lanes on or off, how recent a session must be to get a
   tab, and tab order (most recent, or waiting on you first). Kept in this browser.
-- **Subagent lanes.** Each subagent runs on its own rail beside the main spine, branching off at
-  the step that spawned it and labelled with its task, in 2D and 3D.
 - **Projects sessions.** Sessions from the desktop app's Projects work too: the messages you post in
   the project show as your prompts, the session's posts back as its replies, and its live status
   card as a step and as the session's title. A Projects checkout named by a UUID is shown by its
-  repository's name. A project's threads (each its own transcript) show as one session: their steps
-  on one spine in time order, every thread's subagents in lanes beside it, and a link to any one
-  thread opens the whole project.
+  repository's name.
+- **Parallel threads.** A project's threads share one graph, each a spine of its own colour running
+  beside the others, with its subagent lanes next to it; inputs and outputs on the sides are shared.
+  Under each spine: the thread's title and where it stands (working, waiting on you, ready for
+  review, done, idle). Every spine ends at its own newest step (replay walks all threads in time
+  order). Tap a name, or a chip above the graph, to see that thread alone; "all threads" goes back.
+  The six most recently active threads are drawn. Only threads that run on this computer appear: a
+  project's coordinator and its cloud threads leave no transcript here. Titles and states come
+  partly from the desktop app's session records (only the title, its turn summary and the archived
+  flag are read from them).
+- **Subagents.** Each one forks off its spine where it was spawned and runs in its own lane: ones
+  running at the same time sit side by side, a finished one curves back into the spine (red if it
+  failed) and frees its lane. Running ones beat and say what they are doing. All of them stay on the
+  graph, in 2D and 3D: when some are older than the recent steps, the history before those is folded
+  down to where each one forked and rejoined. Tap a name on the graph, or in the subagents panel, to
+  pick one out where it is: its steps unfold, the others dim, and the walls show only what it read
+  and ran. Tap again or press Esc to close.
 - **Mission objectives.** The agent's to-do list (the desktop app's task list, or the CLI's
   TodoWrite and task tools) as a track of stations: done, in progress, queued. It follows the
   timeline cursor, so replay shows how the plan moved. In 3D the active item floats above the

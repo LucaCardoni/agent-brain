@@ -29,6 +29,7 @@ import access  # noqa: E402
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8932
 SWITCH_AFTER = float(os.environ.get("AGENT_BRAIN_SWITCH_AFTER", "20"))
 POLL, SCAN, FLEET_EVERY = 0.5, 2.0, 1.0
+MOVED_EVERY = 3.0  # how often a pinned page checks whether its chat has moved to a new transcript
 FLEET_WINDOW = float(os.environ.get("AGENT_BRAIN_FLEET_WINDOW", str(3 * 3600)))  # seconds of recent activity
 FLEET_MAX = 8
 _on = lambda flag, env: flag in sys.argv or os.environ.get(env, "") not in ("", "0")
@@ -263,8 +264,13 @@ class H(BaseHTTPRequestHandler):
         s.poll()
         sent = {e["i"]: (e.get("ok"), e.get("end")) for e in s.events()}
         self.emit({"reset": True, "session": s.info(), "ev": s.events()})
+        looked = time.time()
         while True:
             time.sleep(POLL)
+            if time.time() - looked >= MOVED_EVERY:
+                looked = time.time()
+                if find_session(sid) not in (path, None):
+                    return  # rewound: the browser reconnects and gets the chat's new transcript
             if s.poll():
                 out = [e for e in s.events() if sent.get(e["i"]) != (e.get("ok"), e.get("end"))]
                 for e in out:

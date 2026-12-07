@@ -131,6 +131,7 @@ def check_projects(tmp):
             assert s.state() == "wait", f"state {s.state()} after the subagent handed back"
 
     check_project_threads(tmp)
+    check_rewound(tmp)
 
 
 def check_project_threads(tmp):
@@ -159,6 +160,7 @@ def check_project_threads(tmp):
                 {"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": "/x/a.py"}}]}}) + "\n")
         return path
 
+    os.environ["AGENT_BRAIN_DESKTOP"] = os.path.join(tmp, "no-desktop")
     a = thread("aaaa1111-0000-0000-0000-000000000000", "2026-12-07T10:00:00Z", "fix the audit", "Lane A")
     b = thread("0bbb2222-0000-0000-0000-000000000000", "2026-12-07T12:00:00Z", "move to the server", "Lane B")
     plain = os.path.join(folder, "cccc3333-0000-0000-0000-000000000000.jsonl")
@@ -178,9 +180,66 @@ def check_project_threads(tmp):
     assert sorted(lanes.values()) == ["Lane A", "Lane B"] and len(lanes) == 2, f"lanes wrong: {lanes}"
     spawns = sorted(e["sp"] for e in ev if "sp" in e)
     assert spawns == sorted(lanes), "a spawn step points at the wrong lane"
+    assert {e["th"] for e in ev} == {0, 1}, "events do not say which thread they belong to"
     info = s.info()
-    assert info["id"] == pid and info["projects"] and info["threads"] == 2, f"info wrong: {info}"
+    assert info["id"] == pid and info["projects"] and [c["n"] for c in info["threads"]] == [0, 1], f"info wrong: {info}"
+    assert [c["title"] for c in info["threads"]] == ["fix the audit", "move to the server"], "thread titles wrong"
     assert s.summary()["state"] == "work", "a project with a running thread should be working"
+
+    # a progress checklist is the thread's plan, a post is its reply
+    with open(a, "a") as f:
+        f.write(json.dumps({"type": "assistant", **P, "timestamp": "2026-12-07T13:00:00Z", "message": {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "c1", "name": "mcp__hearthbot__update_progress_checklist", "input": {"text": "Move it\n\n\u2713 one\n\u2731 two\n\u25cb three"}},
+            {"type": "tool_use", "id": "p1", "name": "mcp__hearthbot__post_message", "input": {"text": "Moving tonight."}}]}}) + "\n")
+        f.write(json.dumps({"type": "assistant", **P, "timestamp": "2026-12-07T13:00:05Z", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "ok"}]}}) + "\n")
+    with open(a[:-6] + "/subagents/agent-a.jsonl", "a") as f:
+        f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "h", "name": "SubagentHandback", "input": {}}]}}) + "\n")
+    s.poll()
+    plan = [e for e in s.events() if e.get("plan")][-1]
+    assert [x["s"] for x in plan["plan"]] == ["d", "a", "p"] and plan["pt"] == "Move it", f"checklist wrong: {plan}"
+    assert "Moving tonight." in [e["x"] for e in s.events() if e["k"] == "say"], "project post not a reply"
+
+    # the desktop app's title and status for a finished thread; nothing else is read from its record
+    app = os.path.join(tmp, "desktop")
+    os.makedirs(os.path.join(app, "acct", "org"))
+    with open(os.path.join(app, "acct", "org", "local_x.json"), "w") as f:
+        json.dump({"cliSessionId": os.path.basename(a)[:-6], "title": "Audit fixes", "secret": "token",
+                   "postTurnSummary": {"status_category": "review_ready", "status_detail": "ready to merge"}}, f)
+    os.environ["AGENT_BRAIN_DESKTOP"] = app
+    card = s.info()["threads"][0]
+    assert (card["title"], card["state"], card["note"]) == ("Audit fixes", "review", "ready to merge"), f"card wrong: {card}"
+    assert (card["done"], card["total"], card["step"]) == (1, 3, "two"), f"card plan wrong: {card}"
+    assert "token" not in json.dumps(bt.desktop_sessions()), "other fields of the app's record leak out"
+    os.environ["AGENT_BRAIN_DESKTOP"] = os.path.join(tmp, "no-desktop")
+
+
+def check_rewound(tmp):
+    """A rewind in the desktop app leaves the old transcript behind: the chat is listed once."""
+    import brain_trace as bt
+    root, app = os.path.join(tmp, "rewound"), os.path.join(tmp, "rewound-app")
+    folder = os.path.join(root, "-home-u-repo")
+    os.makedirs(folder)
+    os.makedirs(os.path.join(app, "acct", "org"))
+    old, new = (os.path.join(folder, n + "-0000-0000-0000-000000000000.jsonl") for n in ("0ld00000", "0e000000"))
+    for p in (old, new):
+        with open(p, "w") as f:
+            f.write(json.dumps({"type": "user", "message": {"content": "hello"}}) + "\n")
+    a, b = (os.path.basename(p)[:-6] for p in (old, new))
+    with open(os.path.join(app, "acct", "org", "local_y.json"), "w") as f:
+        json.dump({"cliSessionId": b, "priorCliSessionIds": [a],
+                   "priorCliSessionLeftAt": {a: int(os.path.getmtime(old) * 1000)}}, f)
+    os.environ["AGENT_BRAIN_DESKTOP"] = app
+    assert bt.sessions(root) == [new], f"the old copy is still listed: {bt.sessions(root)}"
+    assert bt.find(a, root) == new, "the old copy's id does not lead to the chat"
+    later = os.path.getmtime(old) + bt.LEFT_GRACE + 5
+    os.utime(old, (later, later))
+    assert sorted(bt.sessions(root)) == sorted([old, new]), "a resumed old transcript should be listed again"
+    assert bt.find(a, root) == old, "a resumed old transcript should be found by its own id"
+    os.utime(old, (later - 600, later - 600))
+    os.remove(new)
+    assert bt.sessions(root) == [old], "hidden although the chat's new transcript does not exist"
+    os.environ["AGENT_BRAIN_DESKTOP"] = os.path.join(tmp, "no-desktop")
 
 
 def check_windows():
@@ -247,7 +306,8 @@ def main():
              "Garden": "Tomatoes and basil."}
     for title, text in notes.items():
         open(os.path.join(vault, title + ".md"), "w").write(text)
-    env = dict(os.environ, AGENT_BRAIN_ROOT=os.path.join(tmp, "projects"), HOME=tmp, AGENT_BRAIN_VAULTS=vault)
+    env = dict(os.environ, AGENT_BRAIN_ROOT=os.path.join(tmp, "projects"), HOME=tmp, AGENT_BRAIN_VAULTS=vault,
+               AGENT_BRAIN_DESKTOP=os.path.join(tmp, "no-desktop"))
     env.pop("XDG_CONFIG_HOME", None)
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "build.py")], check=True, capture_output=True)
     fake = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "fakefleet.py"), os.path.join(tmp, "projects"), "6"])

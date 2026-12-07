@@ -16,12 +16,13 @@ import html
 import json
 import os
 import re
+import sys
 import time
 
 HOME = os.path.expanduser("~")
 SERVERS = {"claude-artifacts": "artifacts", "ccd_turn": "turn", "Claude_Browser": "browser",
            "ccd_session": "session", "ccd_view": "view", "terminal": "terminal",
-           "claude-code-remote": "project"}
+           "claude-code-remote": "project", "hearthbot": "project"}
 SCRATCH = re.compile(r"^/tmp/claude-\d+/s/[^/]+/scratchpad")
 PASTED = re.compile(r"<pasted_content[^>]*>.*?</pasted_content>", re.S)
 ASKS = ("AskUserQuestion", "ExitPlanMode")
@@ -209,6 +210,9 @@ def target(n, inp, cwd):
     return ""
 
 
+CARD_MARKS = {"\u2713": "d", "\u2714": "d", "\u2731": "a", "\u25cf": "a", "\u25d0": "a", "\u25cb": "p"}  # ✓ ✔ ✱ ● ◐ ○
+
+
 class Builder:
     """Incremental reader of one transcript file (a session's main file or one subagent's)."""
 
@@ -336,21 +340,42 @@ class Builder:
                     self._add({"k": "u", "t": ts, "x": clip(body, 200)})
 
     def _project_post(self, n, inp, ts):
-        """A Projects session talks to the operator through send_message, not plain text: a post to
-        the project channel becomes a reply, a live status card a plan step. True when handled."""
+        """A Projects session talks to the operator through tools, not plain text: a post to the
+        project becomes a reply; a live status card or progress checklist a plan step. True when
+        handled."""
+        inp = inp if isinstance(inp, dict) else {}
+        if n.endswith("__update_progress_checklist"):
+            self._status_card(str(inp.get("text") or ""), ts)
+            return True
+        if n.endswith("__post_message") and str(inp.get("text") or "").strip():
+            self._add({"k": "say", "t": ts, "x": clip(str(inp["text"]).strip(), 240), "c": self.ctx})
+            return True
         if not n.endswith("__send_message") or "claude-code-remote" not in n:
             return False
-        inp = inp if isinstance(inp, dict) else {}
         msg = str(inp.get("message") or "").strip()
         if inp.get("visibility") != "posted_to_shared_channel" or not msg:
             return False  # a message to another agent: an ordinary tool call
         if inp.get("live_status"):
-            head = clip(re.sub(r"[*_`#]", "", msg.split("\n", 1)[0]), 80)
-            self.meta["card"] = head
-            self._add({"k": "tc", "t": ts, "tool": "project.status", "cat": "plan", "tg": head, "c": self.ctx, "ok": True, "end": ts})
+            self._status_card(msg, ts)
         else:
             self._add({"k": "say", "t": ts, "x": clip(msg, 240), "c": self.ctx})
         return True
+
+    def _status_card(self, msg, ts):
+        """A card's first line is its title; lines marked done, in progress or queued are the plan."""
+        lines = [re.sub(r"[*_`#]", "", x).strip() for x in msg.split("\n")]
+        lines = [x for x in lines if x]
+        if not lines:
+            return
+        head = clip(lines[0], 80)
+        self.meta["card"] = head
+        e = {"k": "tc", "t": ts, "tool": "project.status", "cat": "plan", "tg": head, "c": self.ctx, "ok": True, "end": ts}
+        items = [[clip(x[1:].strip(), PLAN_ITEM), CARD_MARKS[x[0]], ""] for x in lines[1:] if x[0] in CARD_MARKS]
+        if items:
+            self.plan[:], self.plan_title = items, head
+            e["plan"] = [{"t": t, "s": st} for t, st, _ in items[:PLAN_MAX]]
+            e["pt"] = head
+        self._add(e)
 
     def _plan(self, n, inp):
         """Apply a to-do tool call to the running list. True when the list changed."""
@@ -545,52 +570,159 @@ class Session:
         return {k: b for t in self.threads.values() for k, b in t.subs.items()}
 
     def events(self):
-        return [e for t in self.threads.values() for e in t.events()]
+        if not self.group:
+            return [e for t in self.threads.values() for e in t.events()]
+        out = []
+        for t in self.threads.values():
+            for e in t.events():
+                e["th"] = t.tid
+                out.append(e)
+        return out
+
+    def thread_cards(self):
+        """One card per thread of a project: what it is called, where it stands, what it is on."""
+        app, now, out = desktop_sessions(), time.time(), []
+        for t in self.threads.values():
+            rec = app.get(sid(t.path)) or {}
+            m = t.main.meta
+            title = rec.get("title") or m["title"] or m["card"] or m["ask"] or "thread " + sid(t.path)[:8]
+            at = activity(t.path)
+            state, note = t.state(), ""
+            if state == "work" and now - at > STALE:
+                state = "idle"
+            if state != "work":  # the app's summary of the last finished turn
+                note = rec.get("need") or rec.get("detail") or ""
+                if state == "wait":
+                    cat = rec.get("category")
+                    state = ("ask" if rec.get("need") else "review" if cat == "review_ready"
+                             else "done" if cat == "completed" else "idle")
+                if rec.get("archived"):
+                    state = "resolved"
+            plan = t.main.plan
+            step = next((x[0] for x in plan if x[1] == "a"), "")
+            lanes = [b for b in t.subs.values() if b.ev and not any(e.get("tool") == "SubagentHandback" for e in b.ev[-5:])
+                     and _mtime(b.path) > now - STALE]
+            out.append({"n": t.tid, "id": sid(t.path), "title": clip(title, 70), "state": state, "note": clip(note, 110),
+                        "step": step, "done": sum(1 for x in plan if x[1] == "d"), "total": len(plan),
+                        "subs": len(lanes), "ctx": t.main.ctx, "active": at,
+                        "calls": sum(1 for b in [t.main, *t.subs.values()] for e in b.ev if e["k"] == "tc")})
+        return out
 
     def info(self):
         info = self.lead.info()
         info["id"] = sid(self.path)
-        if self.group:  # the newest thread that has a real title names the project, rather than a raw ask
-            for t in sorted(self.threads.values(), key=lambda t: activity(t.path), reverse=True):
-                if t.main.meta["title"] or t.main.meta["card"]:
-                    info["title"] = t.main.meta["title"] or t.main.meta["card"]
-                    break
-            info["projects"] = True
-            info["threads"] = len(self.threads)
+        if self.group:
+            cards = self.thread_cards()
+            lead = self.lead.tid
+            info.update(projects=True, lead=lead, threads=cards,
+                        title=next((c["title"] for c in cards if c["n"] == lead), info["title"]))
         return info
 
-    def state(self, recent=600):
-        """The lead thread's state; another thread counts too while it is still writing."""
-        lead, now = self.lead, time.time()
-        states = [lead.state()] + [t.state() for t in self.threads.values()
-                                   if t is not lead and now - activity(t.path) < recent]
+    def state(self):
+        """A project waits on you if any thread does, else works if any thread works."""
+        if not self.group:
+            return self.lead.state()
+        states = [c["state"] for c in self.thread_cards()]
         return "ask" if "ask" in states else "work" if "work" in states else "wait"
 
     def lanes_running(self, stale=600):
         return any(t.lanes_running(stale) for t in self.threads.values())
 
     def summary(self):
-        if len(self.threads) == 1:
-            info = self.lead.summary()
-            info.update(id=sid(self.path), state=self.state())
-            if self.group:
-                info.update(projects=True, threads=1)
-            return info
+        if not self.group:
+            return self.lead.summary()
         cards = [t.summary() for t in self.threads.values()]
         info = self.info()
         tail = sorted((e for t in self.threads.values() for b in [t.main, *t.subs.values()] for e in b.ev[-24:]),
                       key=lambda e: (e.get("t") or "", e["i"]))[-24:]
         key = lambda e: "err" if e.get("ok") is False else (e.get("cat") if e["k"] == "tc" else e["k"])
         lasts = [c["last"] for c in cards if c["last"]]
+        states = [c["state"] for c in info["threads"]]
         info.update(
             ctx=self.lead.main.ctx,
-            state=self.state(),
+            state="ask" if "ask" in states else "work" if "work" in states else "wait",
             calls=sum(c["calls"] for c in cards),
-            subs=sum(c["subs"] for c in cards),
+            subs=sum(c["subs"] for c in info["threads"]),
             recent=[key(e) for e in tail],
             last=max(lasts, key=lambda e: e.get("t") or "") if lasts else None,
         )
         return info
+
+
+# ---------- what the desktop app knows about a session ----------
+STALE = 600.0  # a thread that has not written for this long is not working
+PLACEHOLDER_TITLES = {"Local session (from a project)"}
+_APP = {}  # record file -> (mtime, session id, record)
+
+
+def desktop_dir():
+    """Where the Claude desktop app keeps one small JSON record per local session."""
+    if os.environ.get("AGENT_BRAIN_DESKTOP"):
+        return os.environ["AGENT_BRAIN_DESKTOP"]
+    if os.name == "nt":
+        base_dir = os.environ.get("APPDATA") or os.path.expanduser("~/AppData/Roaming")
+    elif sys.platform == "darwin":
+        base_dir = os.path.expanduser("~/Library/Application Support")
+    else:
+        base_dir = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base_dir, "Claude", "claude-code-sessions")
+
+
+def _app_records():
+    """(current session id, title and status, {earlier session id: when the app left it}) for every
+    desktop app record. Only these fields are read out of the records, which hold much else."""
+    for f in glob.glob(os.path.join(glob.escape(desktop_dir()), "*", "*", "local_*.json")):
+        try:
+            mtime = os.path.getmtime(f)
+            got = _APP.get(f)
+            if not got or got[0] != mtime:
+                with open(f, encoding="utf-8") as fh:
+                    d = json.load(fh)
+                summ = d.get("postTurnSummary") or {}
+                title = str(d.get("title") or "")
+                left = d.get("priorCliSessionLeftAt") or {}
+                got = _APP[f] = (mtime, str(d.get("cliSessionId") or ""), {
+                    "title": "" if title in PLACEHOLDER_TITLES else clip(title, 70),
+                    "category": str(summ.get("status_category") or ""),
+                    "detail": clip(summ.get("status_detail") or "", 110),
+                    "need": clip(summ.get("needs_action") or "", 110),
+                    "archived": bool(d.get("isArchived")),
+                }, {str(k): float(left.get(k) or 0) / 1000 for k in d.get("priorCliSessionIds") or []})
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+        if got[1]:
+            yield got[1], got[2], got[3]
+
+
+def desktop_sessions():
+    """{session id: its title and the app's one-line status}. Empty without the desktop app."""
+    return {cur: info for cur, info, _ in _app_records()}
+
+
+LEFT_GRACE = 60  # seconds an old transcript may still be written to after the app has left it
+
+
+def moved_chats():
+    """{old session id: (the id the chat has now, when it moved)}. Rewinding a chat in the desktop app
+    copies it into a new transcript and leaves the old one stopped where it was."""
+    records = list(_app_records())
+    current = {cur for cur, _, _ in records}
+    return {old: (cur, at) for cur, _, left in records for old, at in left.items() if old not in current}
+
+
+def left_behind(paths):
+    """The transcripts among `paths` that are only such an old copy of another one there. One written
+    to again later (resumed in a terminal) is a session of its own and is not listed."""
+    by = {os.path.basename(p)[:-6]: p for p in paths}
+    return {by[old] for old, (new, at) in moved_chats().items()
+            if old in by and new in by and _mtime(by[old]) <= at + LEFT_GRACE}
+
+
+def _mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0.0
 
 
 _REPOS = {}
@@ -658,10 +790,11 @@ def thread_info(path):
 
 def project_threads(folder):
     """The Projects threads in one transcript folder, oldest first (at most PROJECT_THREADS)."""
-    found = []
-    for p in glob.glob(os.path.join(folder, "*.jsonl")):
+    found, paths = [], glob.glob(os.path.join(folder, "*.jsonl"))
+    old = left_behind(paths)
+    for p in paths:
         marked, start = thread_info(p)
-        if marked:
+        if marked and p not in old:
             found.append((start, p))
     found.sort()
     return [p for _, p in found[-PROJECT_THREADS:]]
@@ -680,7 +813,11 @@ def sessions(root=None):
     """Everything to show as one session each: plain transcripts, and one folder per Projects project
     standing for all of that project's threads."""
     out, folders = [], set()
-    for p in glob.glob(os.path.join(root or projects_root(), "*", "*.jsonl")):
+    paths = glob.glob(os.path.join(root or projects_root(), "*", "*.jsonl"))
+    old = left_behind(paths)
+    for p in paths:
+        if p in old:
+            continue
         if thread_info(p)[0]:
             folders.add(os.path.dirname(p))
         else:
@@ -689,12 +826,15 @@ def sessions(root=None):
 
 
 def find(session_id, root=None):
-    """The path (transcript or project folder) for a session id, including the id of any one thread."""
+    """The path (transcript or project folder) for a session id, including the id of any one thread.
+    The id of an old copy left by a rewind finds the chat where it is now."""
     units = sessions(root)
-    for p in units:
-        if sid(p) == session_id:
-            return p
-    for p in units:
-        if os.path.isdir(p) and any(sid(t) == session_id for t in project_threads(p)):
-            return p
+    moved = moved_chats().get(session_id)
+    for want in [session_id] + ([moved[0]] if moved else []):
+        for p in units:
+            if sid(p) == want:
+                return p
+        for p in units:
+            if os.path.isdir(p) and any(sid(t) == want for t in project_threads(p)):
+                return p
     return None

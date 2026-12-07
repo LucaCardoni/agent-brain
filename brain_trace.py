@@ -11,6 +11,7 @@ Transcripts are read incrementally: each Builder remembers its file offset and o
 lines appended since the last poll.
 """
 import glob
+import hashlib
 import html
 import json
 import os
@@ -211,8 +212,8 @@ def target(n, inp, cwd):
 class Builder:
     """Incremental reader of one transcript file (a session's main file or one subagent's)."""
 
-    def __init__(self, path, sa=None, label="", cwd=""):
-        self.path, self.sa, self.label = path, sa, label
+    def __init__(self, path, sa=None, label="", cwd="", tid=0):
+        self.path, self.sa, self.label, self.tid = path, sa, label, tid
         self.off, self.ev, self.by_id, self.ctx, self.order = 0, [], {}, 0, []
         self.plan, self.plan_title = [], ""  # the agent's to-do list: [[text, "p"|"a"|"d", task id]]
         self.meta = {"cwd": cwd, "title": "", "branch": "", "id": "", "card": "", "ask": ""}
@@ -224,7 +225,7 @@ class Builder:
         except OSError:
             return False
         if size < self.off:  # file was rewritten: start over
-            self.__init__(self.path, self.sa, self.label, self.meta["cwd"])
+            self.__init__(self.path, self.sa, self.label, self.meta["cwd"], self.tid)
         if size == self.off:
             return False
         with open(self.path, "rb") as f:
@@ -243,7 +244,9 @@ class Builder:
 
     def _add(self, e):
         j = len(self.ev)
-        e["i"] = j if self.sa is None else 1000000 * (self.sa + 1) + j
+        # ids stay unique across the threads of a project: thread t's own steps from t * 10**9, its
+        # subagent lanes (numbered from t * 1000) above that
+        e["i"] = self.tid * THREAD_IDS + j if self.sa is None else 1000000 * (self.sa + 1) + j
         if self.sa is not None:
             e.update(sa=self.sa, sl=self.label)
         self.ev.append(e)
@@ -289,7 +292,7 @@ class Builder:
                         e["plan"] = [{"t": t, "s": st} for t, st, _ in self.plan[:PLAN_MAX]]
                         e["pt"] = self.plan_title
                     if n in ("Agent", "Task"):
-                        e["sp"] = len(self.order)
+                        e["sp"] = self.tid * THREAD_LANES + len(self.order)
                         self.order.append(b.get("id"))
             # the reply that ends a turn: from here on the session waits for the operator
             if msg.get("stop_reason") in TURN_END and len(self.ev) > n0:
@@ -406,12 +409,12 @@ class Builder:
                 e["end"] = ts
 
 
-class Session:
-    """A session: its main transcript plus the subagents it spawned."""
+class Thread:
+    """One transcript plus the subagents it spawned. `tid` numbers it within a Projects project."""
 
-    def __init__(self, path):
-        self.path = path
-        self.main = Builder(path)
+    def __init__(self, path, tid=0):
+        self.path, self.tid = path, tid
+        self.main = Builder(path, tid=tid)
         self.subs = {}  # meta file -> Builder
         self.done = set()  # meta files of subagents known to have finished
 
@@ -426,9 +429,10 @@ class Session:
                     continue
                 if m.get("toolUseId") not in self.main.order:
                     continue
-                k = self.main.order.index(m["toolUseId"])
+                k = self.tid * THREAD_LANES + self.main.order.index(m["toolUseId"])
                 label = clip(m.get("description") or m.get("agentType") or "subagent", 60)
-                self.subs[meta] = Builder(meta[: -len(".meta.json")] + ".jsonl", sa=k, label=label, cwd=self.main.meta["cwd"])
+                self.subs[meta] = Builder(meta[: -len(".meta.json")] + ".jsonl", sa=k, label=label, cwd=self.main.meta["cwd"],
+                                          tid=self.tid)
             changed = self.subs[meta].poll() or changed
         return changed
 
@@ -502,6 +506,93 @@ class Session:
         return info
 
 
+class Session:
+    """What the page shows as one session: a transcript with its subagents, or, for a Projects project,
+    all of its threads (each one a transcript of its own in the project's folder) merged into one trace.
+    `path` is the transcript, or the folder for a project (see sessions())."""
+
+    def __init__(self, path):
+        self.path = path
+        self.group = os.path.isdir(path)
+        self.threads = {}  # transcript -> Thread, numbered in the order they started
+        if not self.group:
+            self.threads[path] = Thread(path)
+
+    def poll(self):
+        if self.group:
+            for p in project_threads(self.path):
+                if p not in self.threads:
+                    self.threads[p] = Thread(p, tid=len(self.threads))
+        changed = False
+        for t in list(self.threads.values()):
+            changed = t.poll() or changed
+        return changed
+
+    @property
+    def lead(self):
+        """The thread that moved last: its title and context speak for the project."""
+        ts = list(self.threads.values())
+        if len(ts) == 1:
+            return ts[0]
+        return max(ts, key=lambda t: (activity(t.path), t.tid)) if ts else Thread(self.path)
+
+    @property
+    def main(self):
+        return self.lead.main
+
+    @property
+    def subs(self):
+        return {k: b for t in self.threads.values() for k, b in t.subs.items()}
+
+    def events(self):
+        return [e for t in self.threads.values() for e in t.events()]
+
+    def info(self):
+        info = self.lead.info()
+        info["id"] = sid(self.path)
+        if self.group:  # the newest thread that has a real title names the project, rather than a raw ask
+            for t in sorted(self.threads.values(), key=lambda t: activity(t.path), reverse=True):
+                if t.main.meta["title"] or t.main.meta["card"]:
+                    info["title"] = t.main.meta["title"] or t.main.meta["card"]
+                    break
+            info["projects"] = True
+            info["threads"] = len(self.threads)
+        return info
+
+    def state(self, recent=600):
+        """The lead thread's state; another thread counts too while it is still writing."""
+        lead, now = self.lead, time.time()
+        states = [lead.state()] + [t.state() for t in self.threads.values()
+                                   if t is not lead and now - activity(t.path) < recent]
+        return "ask" if "ask" in states else "work" if "work" in states else "wait"
+
+    def lanes_running(self, stale=600):
+        return any(t.lanes_running(stale) for t in self.threads.values())
+
+    def summary(self):
+        if len(self.threads) == 1:
+            info = self.lead.summary()
+            info.update(id=sid(self.path), state=self.state())
+            if self.group:
+                info.update(projects=True, threads=1)
+            return info
+        cards = [t.summary() for t in self.threads.values()]
+        info = self.info()
+        tail = sorted((e for t in self.threads.values() for b in [t.main, *t.subs.values()] for e in b.ev[-24:]),
+                      key=lambda e: (e.get("t") or "", e["i"]))[-24:]
+        key = lambda e: "err" if e.get("ok") is False else (e.get("cat") if e["k"] == "tc" else e["k"])
+        lasts = [c["last"] for c in cards if c["last"]]
+        info.update(
+            ctx=self.lead.main.ctx,
+            state=self.state(),
+            calls=sum(c["calls"] for c in cards),
+            subs=sum(c["subs"] for c in cards),
+            recent=[key(e) for e in tail],
+            last=max(lasts, key=lambda e: e.get("t") or "") if lasts else None,
+        )
+        return info
+
+
 _REPOS = {}
 
 
@@ -527,7 +618,10 @@ def repo_name(cwd):
 
 
 def activity(path):
-    """Last time a session's main file or any of its subagent files changed."""
+    """Last time a session's main file or any of its subagent files changed (for a project folder:
+    any of its threads)."""
+    if os.path.isdir(path):
+        return max((activity(p) for p in project_threads(path)), default=0.0)
     best = 0.0
     for f in [path] + glob.glob(path[:-6] + "/subagents/agent-*.jsonl"):
         try:
@@ -537,5 +631,70 @@ def activity(path):
     return best
 
 
+_THREADS = {}  # transcript -> (bytes read, is a Projects thread, first timestamp)
+HEAD = 256 * 1024
+THREAD_IDS, THREAD_LANES = 10 ** 9, 1000
+PROJECT_THREADS = 12  # the most recent threads of a project that are shown together
+
+
+def thread_info(path):
+    """(is it a Projects thread, when it started), from the start of the file; cached."""
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return False, ""
+    got = _THREADS.get(path)
+    if got and (got[1] or got[0] >= HEAD or got[0] == size):
+        return got[1], got[2]
+    try:
+        with open(path, "rb") as f:
+            head = f.read(HEAD)
+    except OSError:
+        return False, ""
+    m = re.search(rb'"timestamp":\s*"([^"]{10,40})"', head)
+    got = _THREADS[path] = (len(head), bool(re.search(rb'"projectsSession":\s*true', head)), m.group(1).decode() if m else "")
+    return got[1], got[2]
+
+
+def project_threads(folder):
+    """The Projects threads in one transcript folder, oldest first (at most PROJECT_THREADS)."""
+    found = []
+    for p in glob.glob(os.path.join(folder, "*.jsonl")):
+        marked, start = thread_info(p)
+        if marked:
+            found.append((start, p))
+    found.sort()
+    return [p for _, p in found[-PROJECT_THREADS:]]
+
+
+def sid(path):
+    """A session's id: the transcript's name, or for a project folder the project's own id."""
+    if os.path.isdir(path):
+        name = os.path.basename(path.rstrip("/\\"))
+        m = re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", name)
+        return m.group(0) if m else "project-" + hashlib.sha1(name.encode()).hexdigest()[:12]
+    return os.path.basename(path)[:-6]
+
+
 def sessions(root=None):
-    return glob.glob(os.path.join(root or projects_root(), "*", "*.jsonl"))
+    """Everything to show as one session each: plain transcripts, and one folder per Projects project
+    standing for all of that project's threads."""
+    out, folders = [], set()
+    for p in glob.glob(os.path.join(root or projects_root(), "*", "*.jsonl")):
+        if thread_info(p)[0]:
+            folders.add(os.path.dirname(p))
+        else:
+            out.append(p)
+    return out + sorted(folders)
+
+
+def find(session_id, root=None):
+    """The path (transcript or project folder) for a session id, including the id of any one thread."""
+    units = sessions(root)
+    for p in units:
+        if sid(p) == session_id:
+            return p
+    for p in units:
+        if os.path.isdir(p) and any(sid(t) == session_id for t in project_threads(p)):
+            return p
+    return None

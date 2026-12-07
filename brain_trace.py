@@ -1,0 +1,278 @@
+"""Read Claude Code session transcripts into a sanitized event stream for the Agent Brain page.
+
+Exports only: tool names, a short target (file path, command description, query), timings,
+success or failure, token counts per model request, the visible text of user and assistant
+messages, and a marker where private reasoning happened. Never reasoning content, tool inputs
+beyond the short target, or tool outputs.
+
+Transcripts are read incrementally: each Builder remembers its file offset and only parses
+lines appended since the last poll.
+"""
+import glob
+import json
+import os
+import re
+
+HOME = os.path.expanduser("~")
+SERVERS = {"claude-artifacts": "artifacts", "ccd_turn": "turn", "Claude_Browser": "browser",
+           "ccd_session": "session", "ccd_view": "view", "terminal": "terminal"}
+SCRATCH = re.compile(r"^/tmp/claude-\d+/s/[^/]+/scratchpad")
+
+
+def projects_root():
+    env = os.environ.get("AGENT_BRAIN_ROOT")
+    if env:
+        return env
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
+    return os.path.join(cfg, "projects")
+
+
+def clip(s, n):
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def short_path(p, cwd=""):
+    p = str(p or "").replace("file://", "")
+    if cwd and (p == cwd or p.startswith(cwd.rstrip("/") + "/")):
+        return "./" + p[len(cwd):].lstrip("/")
+    m = SCRATCH.match(p)
+    if m:
+        return "scratch" + p[m.end():]
+    if "/.claude/projects/" in p:
+        return "~/.claude/projects/…/" + p.rsplit("/", 1)[-1]
+    if p.startswith(HOME):
+        return "~" + p[len(HOME):]
+    return p
+
+
+def tool_name(n):
+    if n.startswith("mcp__"):
+        parts = n.split("__")
+        srv = SERVERS.get(parts[1], parts[1][:12])
+        return f"{srv}.{parts[-1].replace('browser_', '')}"
+    return n
+
+
+def category(n, short):
+    if n == "Bash" or short.startswith("terminal."):
+        return "shell"
+    if n in ("Agent", "Task", "SubagentHandback"):
+        return "agent"
+    if n == "AskUserQuestion":
+        return "ask"
+    if short.startswith(("turn.", "session.")) or n in ("TodoWrite", "TaskCreate", "TaskUpdate"):
+        return "plan"
+    if short.startswith("browser.") or short.startswith("claude-in-.") or "chrome" in short:
+        return "browser"
+    if n in ("Write", "Edit", "MultiEdit", "NotebookEdit") or short.endswith(
+            ("publish_files", "publish_version", "edit_version", "db_write", "declare_capabilities")):
+        return "write"
+    return "read"
+
+
+def target(n, inp, cwd):
+    inp = inp if isinstance(inp, dict) else {}
+    if "file_path" in inp:
+        return short_path(inp["file_path"], cwd)
+    if n == "Bash":
+        return inp.get("description") or (str(inp.get("command", "")).split() or [""])[0]
+    if n == "AskUserQuestion":
+        q = inp.get("questions") or []
+        return f"{len(q)} question{'s' if len(q) != 1 else ''}"
+    if n in ("Agent", "Task"):
+        return inp.get("description", "subagent")
+    if n == "SubagentHandback":
+        return "final report to the main agent"
+    if n in ("Grep", "Glob"):
+        return str(inp.get("pattern", "")) + (" in " + short_path(inp["path"], cwd) if inp.get("path") else "")
+    if n == "ToolSearch":
+        return inp.get("query", "")
+    if n.endswith("__guide"):
+        return "guide · " + str(inp.get("topic") or inp.get("intent") or "topics")
+    if n.endswith("__describe_capabilities"):
+        return "capability · " + str(inp.get("capability") or "list")
+    if n.endswith(("__publish_files", "__publish_version")):
+        return inp.get("title") or "republish artifact"
+    if n.endswith("__db_write"):
+        return f"{len(inp.get('ops') or [])} db write(s)"
+    if n.endswith("__update_plan"):
+        return inp.get("intro") or ("advance step" if inp.get("advance") else "update plan")
+    if n.endswith("__wrap_up"):
+        return "wrap up the turn"
+    acts = inp.get("actions")
+    if isinstance(acts, list):
+        return " → ".join(str(a.get("name", "")) for a in acts if isinstance(a, dict))
+    for k in ("url", "query", "slug", "capability", "skill", "description"):
+        if inp.get(k):
+            return short_path(inp[k], cwd) if k == "url" else str(inp[k])
+    return ""
+
+
+class Builder:
+    """Incremental reader of one transcript file (a session's main file or one subagent's)."""
+
+    def __init__(self, path, sa=None, label="", cwd=""):
+        self.path, self.sa, self.label = path, sa, label
+        self.off, self.ev, self.by_id, self.ctx, self.order = 0, [], {}, 0, []
+        self.meta = {"cwd": cwd, "title": "", "branch": "", "id": ""}
+
+    def poll(self):
+        try:
+            size = os.path.getsize(self.path)
+        except OSError:
+            return False
+        if size < self.off:  # file was rewritten: start over
+            self.__init__(self.path, self.sa, self.label, self.meta["cwd"])
+        if size == self.off:
+            return False
+        with open(self.path, "rb") as f:
+            f.seek(self.off)
+            chunk = f.read(size - self.off)
+        end = chunk.rfind(b"\n")
+        if end < 0:
+            return False  # only a partial line so far
+        self.off += end + 1
+        for line in chunk[: end + 1].splitlines():
+            try:
+                self._record(json.loads(line))
+            except (ValueError, AttributeError, TypeError):
+                continue
+        return True
+
+    def _add(self, e):
+        j = len(self.ev)
+        e["i"] = j if self.sa is None else 1000000 * (self.sa + 1) + j
+        if self.sa is not None:
+            e.update(sa=self.sa, sl=self.label)
+        self.ev.append(e)
+        return e
+
+    def _record(self, o):
+        t, ts = o.get("type"), o.get("timestamp")
+        m = self.meta
+        if o.get("cwd") and not m["cwd"]:
+            m["cwd"] = o["cwd"]
+        if o.get("gitBranch"):
+            m["branch"] = o["gitBranch"]
+        if o.get("sessionId") and not m["id"]:
+            m["id"] = o["sessionId"]
+        if t == "custom-title" and o.get("customTitle"):
+            m["title"] = clip(o["customTitle"], 80)
+        msg = o.get("message") or {}
+        c = msg.get("content")
+        cwd = m["cwd"]
+        if t == "assistant":
+            u = msg.get("usage") or {}
+            tot = sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+            if tot:
+                self.ctx = tot + (u.get("output_tokens") or 0)
+            for b in c if isinstance(c, list) else []:
+                bt = b.get("type")
+                if bt in ("thinking", "redacted_thinking"):
+                    self._add({"k": "th", "t": ts, "c": self.ctx})
+                elif bt == "text" and str(b.get("text", "")).strip():
+                    self._add({"k": "say", "t": ts, "x": clip(b["text"], 240), "c": self.ctx})
+                elif bt == "tool_use":
+                    n = b.get("name", "")
+                    s = tool_name(n)
+                    e = self._add({"k": "tc", "t": ts, "tool": s, "cat": category(n, s),
+                                   "tg": clip(target(n, b.get("input"), cwd), 90), "c": self.ctx})
+                    self.by_id[b.get("id")] = e
+                    if n in ("Agent", "Task"):
+                        e["sp"] = len(self.order)
+                        self.order.append(b.get("id"))
+        elif t == "user" and not o.get("isMeta"):
+            if self.sa is not None:
+                if isinstance(c, list):
+                    self._results(c, ts)
+                return  # a subagent's prompts are its brief, not the operator
+            if isinstance(c, str) and c.strip() and not c.lstrip().startswith("<"):
+                self._add({"k": "u", "t": ts, "x": clip(c, 200)})
+            if isinstance(c, list):
+                self._results(c, ts)
+                for b in c:
+                    if b.get("type") == "text" and str(b.get("text", "")).strip() and not b["text"].lstrip().startswith("<"):
+                        self._add({"k": "u", "t": ts, "x": clip(b["text"], 200)})
+
+    def _results(self, c, ts):
+        for b in c:
+            if b.get("type") == "tool_result" and b.get("tool_use_id") in self.by_id:
+                e = self.by_id[b["tool_use_id"]]
+                e["ok"] = not b.get("is_error")
+                e["end"] = ts
+
+
+class Session:
+    """A session: its main transcript plus the subagents it spawned."""
+
+    def __init__(self, path):
+        self.path = path
+        self.main = Builder(path)
+        self.subs = {}  # meta file -> Builder
+
+    def poll(self):
+        changed = self.main.poll()
+        for meta in sorted(glob.glob(self.path[:-6] + "/subagents/agent-*.meta.json")):
+            if meta not in self.subs:
+                try:
+                    m = json.load(open(meta))
+                except (ValueError, OSError):
+                    continue
+                if m.get("toolUseId") not in self.main.order:
+                    continue
+                k = self.main.order.index(m["toolUseId"])
+                label = clip(m.get("description") or m.get("agentType") or "subagent", 60)
+                self.subs[meta] = Builder(meta[: -len(".meta.json")] + ".jsonl", sa=k, label=label, cwd=self.main.meta["cwd"])
+            changed = self.subs[meta].poll() or changed
+        return changed
+
+    def events(self):
+        out = list(self.main.ev)
+        for b in self.subs.values():
+            out += b.ev
+        return out
+
+    def info(self):
+        m = self.main.meta
+        proj = os.path.basename(m["cwd"].rstrip("/")) if m["cwd"] else ""
+        if re.fullmatch(r"[0-9a-f-]{36}", proj or ""):
+            proj = os.path.basename(os.path.dirname(m["cwd"].rstrip("/"))) + "/" + proj[:8]
+        return {"id": os.path.basename(self.path)[:-6], "title": m["title"] or "untitled session",
+                "project": proj, "branch": m["branch"]}
+
+
+    def summary(self):
+        """A small live card for the fleet view: what this session is doing right now."""
+        info = self.info()
+        lasts = [b.ev[-1] for b in [self.main, *self.subs.values()] if b.ev]
+        last = max(lasts, key=lambda e: (e.get("t") or "", e["i"])) if lasts else None
+        tail = sorted((e for b in [self.main, *self.subs.values()] for e in b.ev[-24:]),
+                      key=lambda e: (e.get("t") or "", e["i"]))[-24:]
+        key = lambda e: "err" if e.get("ok") is False else (e.get("cat") if e["k"] == "tc" else e["k"])
+        done = sum(1 for b in self.subs.values() if any(e.get("tool") == "SubagentHandback" for e in b.ev))
+        info.update(
+            ctx=self.main.ctx,
+            calls=sum(1 for b in [self.main, *self.subs.values()] for e in b.ev if e["k"] == "tc" and e.get("tool") != "SubagentHandback"),
+            subs=max(0, len(self.main.order) - done),
+            recent=[key(e) for e in tail],
+            last=None if not last else {k: last.get(k) for k in ("k", "tool", "tg", "cat", "ok", "t", "sl", "x")},
+        )
+        if info["last"] and info["last"].get("x"):
+            info["last"]["x"] = clip(info["last"]["x"], 90)
+        return info
+
+
+def activity(path):
+    """Last time a session's main file or any of its subagent files changed."""
+    best = 0.0
+    for f in [path] + glob.glob(path[:-6] + "/subagents/agent-*.jsonl"):
+        try:
+            best = max(best, os.path.getmtime(f))
+        except OSError:
+            pass
+    return best
+
+
+def sessions(root=None):
+    return glob.glob(os.path.join(root or projects_root(), "*", "*.jsonl"))

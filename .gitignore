@@ -1,0 +1,6 @@
+# Build output and runtime state
+index.html
+.state/
+state-*.json
+__pycache__/
+*.pyc

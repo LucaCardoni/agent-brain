@@ -1,0 +1,13 @@
+[Unit]
+Description=Agent Brain: live trace of Claude Code sessions on http://127.0.0.1:@PORT@/
+Documentation=file://@DIR@/README.md
+
+[Service]
+Type=simple
+ExecStart=@PYTHON@ -I -B @DIR@/livesrv.py --port @PORT@
+Restart=on-failure
+RestartSec=3
+Nice=10
+
+[Install]
+WantedBy=default.target

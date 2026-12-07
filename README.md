@@ -29,8 +29,17 @@ command to run instead: `python3 livesrv.py --port 8932`.
   tab title carries the followed session's state, so a background tab shows when you are needed.
   Fleet tiles: a gold dot while working, a ring on your turn, a white pulse while asking.
 
+- **3D trace.** The trace is a flythrough: the current step sits at the front of a helix spine,
+  older steps recede into the fog, inputs hang on a wall to the left and outputs on one to the
+  right, and each new step flies the scene back by one. Drag to orbit, ctrl + wheel to zoom,
+  double-click to reset. The 3D button or `V` switches back to the flat 2D view; the choice is
+  remembered.
+- **Mission objectives.** The agent's to-do list (the desktop app's task list, or the CLI's
+  TodoWrite and task tools) as a track of stations: done, in progress, queued. It follows the
+  timeline cursor, so replay shows how the plan moved. In 3D the active item floats above the
+  current step.
 - **Vault memory.** Your Obsidian vaults, found through Obsidian's own vault list (native, Flatpak
-  or Snap install), shown as a constellation around the session. A session that works inside a
+  or Snap install), shown as notes standing on a holographic table around the session (drag sideways to turn it). A session that works inside a
   vault gets the notes closest to what it is doing, ranked by shared rare words. Notes it read or
   wrote glow gold, including notes that mirror a code file it touched (`src/server.ts` and
   `server.ts.md`). For other vaults, only notes the session touched or named count. With no match,
@@ -40,8 +49,9 @@ command to run instead: `python3 livesrv.py --port 8932`.
 ## Privacy
 
 Only these leave a transcript: tool names, a short target (file path, command description,
-query), timings, success or failure, token counts, the visible text of messages, and a marker
-where private reasoning happened. Never reasoning content, full tool inputs or tool outputs. The
+query), timings, success or failure, token counts, the visible text of messages, the agent's
+to-do items (clipped to 64 characters, with their status), and a marker where private reasoning
+happened. Never reasoning content, full tool inputs or tool outputs. The
 server binds to 127.0.0.1 only. From Obsidian vaults the page gets note titles, paths inside the
 vault, matched words, tags and links, never note contents, and none of it goes into a hosted copy.
 

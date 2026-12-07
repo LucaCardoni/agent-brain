@@ -2,8 +2,9 @@
 
 Exports only: tool names, a short target (file path, command description, query), timings,
 success or failure, token counts per model request, the visible text of user and assistant
-messages, and a marker where private reasoning happened. Never reasoning content, tool inputs
-beyond the short target, or tool outputs.
+messages, a marker where private reasoning happened, and the agent's own to-do list (each item's
+text clipped short, and its status) as it changes. Never reasoning content, tool inputs beyond
+the short target and the to-do items, or tool outputs.
 
 Transcripts are read incrementally: each Builder remembers its file offset and only parses
 lines appended since the last poll.
@@ -20,6 +21,8 @@ SCRATCH = re.compile(r"^/tmp/claude-\d+/s/[^/]+/scratchpad")
 PASTED = re.compile(r"<pasted_content[^>]*>.*?</pasted_content>", re.S)
 ASKS = ("AskUserQuestion", "ExitPlanMode")  # tool calls that wait on the operator
 TURN_END = ("end_turn", "stop_sequence")
+STATUS = {"pending": "p", "in_progress": "a", "completed": "d"}
+PLAN_MAX, PLAN_ITEM = 14, 64
 
 
 def projects_root():
@@ -123,6 +126,7 @@ class Builder:
     def __init__(self, path, sa=None, label="", cwd=""):
         self.path, self.sa, self.label = path, sa, label
         self.off, self.ev, self.by_id, self.ctx, self.order = 0, [], {}, 0, []
+        self.plan, self.plan_title = [], ""  # the agent's to-do list: [[text, "p"|"a"|"d", task id]]
         self.meta = {"cwd": cwd, "title": "", "branch": "", "id": ""}
 
     def poll(self):
@@ -188,6 +192,9 @@ class Builder:
                     e = self._add({"k": "tc", "t": ts, "tool": s, "cat": category(n, s),
                                    "tg": clip(target(n, b.get("input"), cwd), 90), "c": self.ctx})
                     self.by_id[b.get("id")] = e
+                    if self._plan(n, b.get("input")):
+                        e["plan"] = [{"t": t, "s": st} for t, st, _ in self.plan[:PLAN_MAX]]
+                        e["pt"] = self.plan_title
                     if n in ("Agent", "Task"):
                         e["sp"] = len(self.order)
                         self.order.append(b.get("id"))
@@ -215,6 +222,55 @@ class Builder:
         e = self._add({"k": "u", "t": ts, "x": clip(text, 200)})
         if text.startswith("[Request interrupted"):
             e["fin"] = True  # the operator stopped the turn
+
+    def _plan(self, n, inp):
+        """Apply a to-do tool call to the running list. True when the list changed."""
+        inp = inp if isinstance(inp, dict) else {}
+        P = self.plan
+        item = lambda d: clip(d.get("content") or d.get("subject") or "", PLAN_ITEM)
+        if n.endswith("__update_plan"):
+            if isinstance(inp.get("items"), list):
+                P[:] = [[item(d), STATUS.get(d.get("status"), "p"), ""] for d in inp["items"] if isinstance(d, dict)]
+                self.plan_title = clip(inp.get("intro") or "", 120)
+            if inp.get("advance"):
+                cur = next((k for k, x in enumerate(P) if x[1] == "a"), None)
+                if cur is not None:
+                    P[cur][1] = "d"
+                nxt = next((k for k, x in enumerate(P) if x[1] == "p"), None)
+                if nxt is not None:
+                    P[nxt][1] = "a"
+            for k in inp.get("done") or []:
+                if isinstance(k, int) and 0 < k <= len(P):
+                    P[k - 1][1] = "d"
+            k = inp.get("start")
+            if isinstance(k, int) and 0 < k <= len(P):
+                P[k - 1][1] = "a"
+            return bool(P)
+        if n.endswith("__wrap_up"):
+            if not P or all(x[1] == "d" for x in P):
+                return False
+            for x in P:
+                x[1] = "d"
+            return True
+        if n == "TodoWrite" and isinstance(inp.get("todos"), list):
+            P[:] = [[item(d), STATUS.get(d.get("status"), "p"), ""] for d in inp["todos"] if isinstance(d, dict)]
+            self.plan_title = ""
+            return True
+        if n == "TaskCreate":
+            P.append([item(inp), "p", str(len([x for x in P if x[2]]) + 1)])
+            return True
+        if n == "TaskUpdate":
+            x = next((x for x in P if x[2] and x[2] == str(inp.get("taskId"))), None)
+            if not x:
+                return False
+            if inp.get("status") == "deleted":
+                P.remove(x)
+            else:
+                x[1] = STATUS.get(inp.get("status"), x[1])
+                if inp.get("subject"):
+                    x[0] = clip(inp["subject"], PLAN_ITEM)
+            return True
+        return False
 
     def _results(self, c, ts):
         for b in c:

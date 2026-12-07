@@ -58,6 +58,19 @@ def check_parsing(tmp):
         f.write(json.dumps({"type": "user", "message": {"content": [{"type": "text", "text": "[Request interrupted by user]"}]}}) + "\n")
     s.poll()
     assert s.state() == "wait", "interrupt did not end the turn"
+    # to-do lists: the plan tool's items, then advance, then wrap-up checks everything off
+    with open(path, "a") as f:
+        for i, (n, inp) in enumerate([
+                ("mcp__ccd_turn__update_plan", {"intro": "Fix it", "items": [
+                    {"content": "Read the code", "status": "in_progress"}, {"content": "x" * 200, "status": "pending"}]}),
+                ("mcp__ccd_turn__update_plan", {"advance": True}),
+                ("mcp__ccd_turn__wrap_up", {"recap": "done"})]):
+            f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
+                {"type": "tool_use", "id": f"p{i}", "name": n, "input": inp}]}}) + "\n")
+    s.poll()
+    plans = [e for e in s.events() if e.get("plan")]
+    assert [[x["s"] for x in e["plan"]] for e in plans] == [["a", "p"], ["d", "a"], ["d", "d"]], f"plans parsed wrong: {plans}"
+    assert plans[0]["pt"] == "Fix it" and len(plans[0]["plan"][1]["t"]) <= 64, "plan title or clipping wrong"
 
 
 def main():

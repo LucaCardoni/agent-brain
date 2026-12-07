@@ -3,7 +3,7 @@
 
 Usage: python3 tests/smoke.py
 """
-import json, os, socket, subprocess, sys, tempfile, time, urllib.request
+import json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -62,7 +62,11 @@ def check_parsing(tmp):
 
 def main():
     tmp = tempfile.mkdtemp(prefix="agent-brain-test-")
-    check_parsing(tempfile.mkdtemp(prefix="agent-brain-parse-"))
+    parse = tempfile.mkdtemp(prefix="agent-brain-parse-")
+    try:
+        check_parsing(parse)
+    finally:
+        shutil.rmtree(parse, ignore_errors=True)
     port = free_port()
     # a fake Obsidian vault, and a HOME without Obsidian's registry so the real vaults stay out
     vault = os.path.join(tmp, "vault")
@@ -109,6 +113,7 @@ def main():
     finally:
         srv.terminate(); fake.terminate()
         srv.wait(); fake.wait()
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

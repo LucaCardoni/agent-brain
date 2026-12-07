@@ -4,7 +4,7 @@ Documentation=file://@DIR@/README.md
 
 [Service]
 Type=simple
-ExecStart=@PYTHON@ -I -B @DIR@/livesrv.py --port @PORT@
+ExecStart=@PYTHON@ -I -B @DIR@/livesrv.py --port @PORT@@ARGS@
 Restart=on-failure
 RestartSec=3
 Nice=10

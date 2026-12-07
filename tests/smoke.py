@@ -3,7 +3,7 @@
 
 Usage: python3 tests/smoke.py
 """
-import json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request
+import json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -155,12 +155,36 @@ def check_windows():
                 assert "encoding=" in m.group(1) or re.search(r"['\"][rwa]b['\"]", m.group(1)), f"{f}:{n} opens a text file without encoding"
 
 
+def check_access(tmp):
+    """Who may open the page: this machine always; Tailscale devices and keyed local devices only when
+    switched on; never a request for another site's host name (DNS rebinding)."""
+    import access
+    key_file = os.path.join(tmp, "state", "access-key")
+    off, on = access.Gate(), access.Gate(tailnet=True, lan=True, key_file=key_file)
+    k, me = on.key, "10.1.2.3:8932"
+    assert off.bind == "127.0.0.1" and on.bind == "0.0.0.0"
+    assert off.check("127.0.0.1", "127.0.0.1:8932") == "ok" and off.check("::1", "[::1]:8932") == "ok"
+    assert off.check("127.0.0.1", "attacker.example:8932") == "host", "a foreign host name must be refused"
+    assert off.check("100.101.1.2", "100.76.1.1:8932") == "deny" and off.check("10.1.2.9", me, k) == "deny", "opened without opting in"
+    assert on.check("100.101.1.2", "100.76.1.1:8932") == "ok", "Tailscale device refused"
+    assert on.check("10.1.2.9", me) == "deny", "local device let in without the key"
+    assert on.check("10.1.2.9", me, k) == "rekey" and on.check("10.1.2.9", me, "", k) == "ok", "the key did not open it"
+    assert on.check("8.8.8.8", "1.2.3.4", "", k) == "deny", "a public address got in"
+    for _ in range(access.MAX_FAILS):
+        on.check("10.1.2.66", me, "wrong")
+    assert on.check("10.1.2.66", me, k) == "deny", "no lockout after repeated wrong keys"
+    assert access.Gate(lan=True, key_file=key_file).key == k, "the key changed between runs"
+    assert oct(os.stat(key_file).st_mode & 0o777) == "0o600" or os.name == "nt", "key file readable by others"
+    assert access.cookie_value("a=1; ab_key=" + k + "; b=2") == k
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="agent-brain-test-")
     parse = tempfile.mkdtemp(prefix="agent-brain-parse-")
     try:
         check_parsing(parse)
         check_windows()
+        check_access(parse)
     finally:
         shutil.rmtree(parse, ignore_errors=True)
     port = free_port()
@@ -202,6 +226,13 @@ def main():
         assert "Checkout" in titles and "Garden" not in titles, f"wrong context notes: {titles}"
         assert rows_v["edges"], "wikilinks between matched notes missing"
         assert all("text" not in n and "words" not in n for n in rows_v["nodes"]), "note contents leaked"
+        try:
+            urllib.request.urlopen(urllib.request.Request(base + "/sessions", headers={"Host": "attacker.example"}), timeout=5)
+            raise AssertionError("served a request for a foreign host name")
+        except urllib.error.HTTPError as err:
+            assert err.code == 421, f"foreign host name got {err.code}"
+        links = json.load(urllib.request.urlopen(base + "/phone", timeout=5))
+        assert links == {"tailnet": [], "lan": None}, f"phone links offered without opting in: {links}"
         idle = json.load(urllib.request.urlopen(base + "/vault?session=s-ml-3333", timeout=5))
         assert idle["dormant"], "unrelated session should show the vault's hubs"
         print("ok: vault,", end=" ")

@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
 # Build the page and install Agent Brain as an always-on systemd user service.
-# Usage: ./install.sh [PORT]        (default 8932)
+# Usage: ./install.sh [PORT] [--tailnet] [--lan]     (default port 8932)
 #        ./install.sh --uninstall
+# --tailnet: also open it to your own Tailscale devices. --lan: also to devices on the local
+# network that bring the access key. Without either, only this machine can open it.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PORT="${1:-8932}"
+PORT=8932 ARGS="" UNINSTALL=""
+for a in "$@"; do
+  case "$a" in
+    --uninstall) UNINSTALL=1 ;;
+    --tailnet|--lan) ARGS="$ARGS $a" ;;
+    *[!0-9]*|"") echo "unknown option: $a" >&2; exit 2 ;;
+    *) PORT="$a" ;;
+  esac
+done
 UNIT="$HOME/.config/systemd/user/agent-brain.service"
 
-if [[ "${1:-}" == "--uninstall" ]]; then
+if [[ -n "$UNINSTALL" ]]; then
   systemctl --user disable --now agent-brain.service 2>/dev/null || true
   rm -f "$UNIT"
   systemctl --user daemon-reload
@@ -25,7 +35,7 @@ if ! command -v systemctl >/dev/null || ! systemctl --user show-environment >/de
 fi
 
 mkdir -p "$(dirname "$UNIT")"
-sed -e "s#@DIR@#$DIR#g" -e "s#@PORT@#$PORT#g" -e "s#@PYTHON@#$PYTHON#g" \
+sed -e "s#@DIR@#$DIR#g" -e "s#@PORT@#$PORT#g" -e "s#@PYTHON@#$PYTHON#g" -e "s#@ARGS@#$ARGS#g" \
   "$DIR/systemd/agent-brain.service.in" > "$UNIT"
 systemctl --user daemon-reload
 systemctl --user enable agent-brain.service >/dev/null
@@ -36,3 +46,8 @@ if command -v loginctl >/dev/null && [[ "$(loginctl show-user "$USER" -p Linger 
   loginctl enable-linger "$USER" 2>/dev/null || echo "note: run 'loginctl enable-linger $USER' to start it at boot"
 fi
 echo "Agent Brain is live on http://127.0.0.1:$PORT/"
+if [[ -n "$ARGS" ]]; then
+  sleep 1
+  journalctl --user -u agent-brain.service -n 5 --no-pager -o cat 2>/dev/null | grep -E "^  on " || true
+  echo "The links for your phone are also in the page's settings (⚙)."
+fi

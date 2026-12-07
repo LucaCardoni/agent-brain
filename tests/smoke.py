@@ -131,11 +131,36 @@ def check_projects(tmp):
             assert s.state() == "wait", f"state {s.state()} after the subagent handed back"
 
 
+def check_windows():
+    """Paths as Claude Code writes them on Windows, and UTF-8 on every text file the code opens
+    (Windows would otherwise read and write in its own code page)."""
+    import re
+    import brain_trace as bt
+    import vault as vt
+    cwd = "C:\\Users\\Ann\\proj"
+    assert bt.short_path("C:\\Users\\Ann\\proj\\src\\a.py", cwd) == "./src/a.py", bt.short_path("C:\\Users\\Ann\\proj\\src\\a.py", cwd)
+    assert bt.short_path("c:\\users\\ann\\PROJ\\notes.md", cwd) == "./notes.md", "drive paths should compare without case"
+    assert bt.short_path("file:///D:/data/x.csv") == "D:/data/x.csv", bt.short_path("file:///D:/data/x.csv")
+    assert bt.base(cwd + "\\") == "proj" and bt.base("/home/a/proj/") == "proj"
+    assert vt.key("Notes\\Server.ts.md") == "server.ts"
+    _, names = vt.touched_paths([{"k": "tc", "tg": "D:/code/app/server.ts"}, {"k": "tc", "tg": "./src/util.py"}], "")
+    assert names == {"server.ts": 1, "util.py": 1}, f"touched names from Windows paths: {dict(names)}"
+    b = bt.Builder("x.jsonl", cwd=cwd)
+    b._record({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "p", "name": "PowerShell", "input": {"command": "cd C:\\x; npm test | Select-Object -First 5"}}]}})
+    assert b.ev[-1]["cat"] == "shell" and b.ev[-1]["tg"].startswith("npm test"), b.ev[-1]
+    for f in ("brain_trace.py", "build.py", "livesrv.py", "sync.py", "vault.py"):
+        for n, line in enumerate(open(os.path.join(ROOT, f), encoding="utf-8"), 1):
+            for m in re.finditer(r"\bopen\((.*)", line):
+                assert "encoding=" in m.group(1) or re.search(r"['\"][rwa]b['\"]", m.group(1)), f"{f}:{n} opens a text file without encoding"
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="agent-brain-test-")
     parse = tempfile.mkdtemp(prefix="agent-brain-parse-")
     try:
         check_parsing(parse)
+        check_windows()
     finally:
         shutil.rmtree(parse, ignore_errors=True)
     port = free_port()

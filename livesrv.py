@@ -252,6 +252,10 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.flush()
 
 
+# a console that cannot show a character (Windows code pages) must not stop the server
+for _st in (sys.stdout, sys.stderr):
+    if _st is not None and hasattr(_st, "reconfigure"):
+        _st.reconfigure(errors="backslashreplace")
 threading.Thread(target=watcher, daemon=True).start()
 print(f"Agent Brain live on http://127.0.0.1:{PORT}/ watching {bt.projects_root()}", flush=True)
 ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()

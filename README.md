@@ -17,6 +17,21 @@ command to run instead: `python3 livesrv.py --port 8932`.
 
 `./install.sh --uninstall` stops and removes the service.
 
+### Windows
+
+Install [Python 3](https://www.python.org/downloads/) (tick "Add python.exe to PATH"), then in
+PowerShell, in this folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+It builds the page, starts the server without a console window, and puts a shortcut in your
+Startup folder so it starts again at every login (no admin rights needed). `-Port 9000` picks
+another port; `-Uninstall` stops it and removes the shortcut. The server writes no log this way:
+to see what it is doing, run `python livesrv.py` in a console instead. Obsidian vaults are found in
+`%APPDATA%\obsidian` as on other systems.
+
 ## What you see
 
 - **Followed session.** The page follows whichever session changed most recently, in any project.
@@ -89,6 +104,7 @@ vault, matched words, tags and links, never note contents, and none of it goes i
 | `build.py` | `build.py` for the live page; `--artifact TRANSCRIPT STATE OUT` bakes a static replay |
 | `sync.py` | Prints events not yet pushed, for updating a hosted replay copy |
 | `install.sh` | Installs `systemd/agent-brain.service.in` as a user service |
+| `install.ps1` | Windows: builds, starts the server and adds it to the Startup folder |
 | `tests/` | `smoke.py` runs the server against fake transcripts from `fakefleet.py` |
 
 ## Change it

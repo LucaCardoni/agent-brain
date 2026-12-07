@@ -58,6 +58,9 @@ body{padding-bottom:24px}
 .tab .b{display:block;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tab i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--ln2);margin-left:6px;vertical-align:1px}
 .tab i.busy{background:var(--au);box-shadow:0 0 7px var(--au);animation:pulse 1.4s ease-in-out infinite}.tab i.wait{background:none;box-shadow:inset 0 0 0 1px var(--tx)}.tab i.ask{background:#fff;animation:pulse 1.1s ease-in-out infinite}
+.tab .x{position:absolute;right:2px;top:4px;width:14px;height:14px;line-height:13px;text-align:center;font-size:12px;color:var(--dim);opacity:0;transition:opacity .15s,color .15s}
+.tab:hover .x{opacity:1}.tab .x:hover{color:var(--au)}
+.tab.hid{opacity:.4;font-style:normal}.tab.hid:hover{opacity:.8}
 .tab.ping .b{color:var(--au);text-shadow:0 0 10px #f0b44a99}.tab{position:relative}
 .tab.ping:after{content:"";position:absolute;left:0;right:18px;bottom:-2px;height:2px;background:linear-gradient(90deg,transparent,var(--au),transparent);animation:sweep .9s ease-out}
 @keyframes sweep{from{transform:scaleX(0);opacity:1}to{transform:scaleX(1);opacity:0}}
@@ -235,7 +238,7 @@ body{padding-bottom:24px}
   <div class="ov" id="ovl">trace</div><div class="ov" id="ovr">ctx —</div>
   <div class="ov" id="ovb"></div>
   <div id="call"></div>
-  <div id="hint3">drag to orbit · ctrl + wheel to zoom · double-click to reset</div>
+  <div id="hint3">drag orbit · right-drag pan · WASD/QE fly · ctrl + wheel zoom · double-click a step to pivot on it, empty space to reset</div>
   <canvas id="tl" aria-label="Timeline: click to jump"></canvas>
   <div id="card"></div>
 </main>
@@ -684,7 +687,7 @@ document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey)re
 function linkUI(){const live=link==="sse"||(link==="db"&&Date.now()-lastSync<600000);
   $("#ldot").className=live?"live":"";$("#ltxt").textContent=link==="sse"?"live · streaming":link==="db"?(live?"live link":"link idle"):link==="pending"?"linking…":"snapshot"}
 function ingest(list,reset){
-  if(reset){by.clear();E=[];parts=[];rings=[];seen.clear();introT0=-1;fadeT0=0;scene=null;C3.dist=Math.max(C3.dist,1200);C3.zShift=0;kick(3)}
+  if(reset){by.clear();E=[];parts=[];rings=[];seen.clear();introT0=-1;fadeT0=0;scene=null;C3.dist=Math.max(C3.dist,1200);C3.zShift=0;C3.focus=null;kick(3)}
   newFaults=[];const fresh=merge(list);buildTL();
   if(reset)tkReset(E.slice(-30));else tkLive(fresh);
   if(!reset&&newFaults.length&&mode==="live"){const e=newFaults[newFaults.length-1];faultUntil=Date.now()+3200;
@@ -716,7 +719,14 @@ let fleetSig="";const lastKey={},pingAt={};
 function fleetStart(){const fs=new EventSource("/fleet");
   fs.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(_){return}const now=Date.now();
     for(const c of d.sessions||[]){const k=JSON.stringify(c.last)+c.calls;if(lastKey[c.id]!==undefined&&lastKey[c.id]!==k)pingAt[c.id]=now;lastKey[c.id]=k}
-    FLEET=d;renderTabs(d);lightsUI()}}
+    fleetRaw=d;fleetApply()}}
+// dismissed tiles: hidden until the session is active again; kept per browser in localStorage
+let fleetRaw=null,DISM=(()=>{try{return JSON.parse(localStorage.getItem("ab-dismissed"))||{}}catch(_){return{}}})();
+function dismSave(){try{localStorage.setItem("ab-dismissed",JSON.stringify(DISM))}catch(_){}}
+function fleetApply(){const d=fleetRaw;if(!d)return;const now=Date.now()/1000;let ch=false;
+  for(const[id,t]of Object.entries(DISM)){const c=(d.sessions||[]).find(c=>c.id===id);if((c&&c.active>t)||now-t>7*86400){delete DISM[id];ch=true}}
+  if(ch)dismSave();const all=d.sessions||[],vis=all.filter(c=>!(c.id in DISM));
+  FLEET={...d,sessions:vis,hidden:all.length-vis.length};renderTabs(FLEET);lightsUI()}
 // dot: gold while working and recently active, a ring once it is the operator's turn, white while it asks something
 function renderTabs(d){const now=Date.now(),list=d.sessions||[],fol=list.find(c=>c.id===d.following);
   const dot=c=>c.state==="ask"?"ask":c.state==="wait"?"wait":now/1000-c.active<15?"busy":"";
@@ -725,9 +735,14 @@ function renderTabs(d){const now=Date.now(),list=d.sessions||[],fol=list.find(c=
   const items=[{id:"",a:`auto · ${nw} working`+(ny?` · ${ny} need you`:""),b:fol?fol.title:"waiting",dot:fol?dot(fol):"",sel:!pin,ping:false,tip:"Follow the most recently active session"}]
     .concat(list.map((c,k)=>({id:c.id,a:`${String(k+1).padStart(2,"0")} · ${c.project||"session"}`,b:c.title,dot:dot(c),sel:pin===c.id,ping:now-(pingAt[c.id]||0)<1200,
       tip:[c.title,c.project,c.branch,STATE[c.state],`${fmt(c.ctx||0)} ctx · ${c.calls|0} calls`].filter(Boolean).join(" · ")})));
-  const sig=JSON.stringify(items);if(sig===fleetSig)return;fleetSig=sig;
-  $("#tabs").innerHTML=items.map(t=>`<button class="tab ${t.sel?"sel":""} ${t.ping?"ping":""}" data-id="${esc(t.id)}" title="${esc(t.tip)}"><span class="a">${esc(t.a)}<i class="${t.dot}"></i></span><span class="b">${esc(t.b)}</span></button>`).join("")}
-$("#tabs").addEventListener("click",ev=>{const t=ev.target.closest("[data-id]");if(!t)return;const id=t.dataset.id||null;if(id===pin)return;
+  const sig=JSON.stringify(items)+d.hidden;if(sig===fleetSig)return;fleetSig=sig;
+  $("#tabs").innerHTML=items.map(t=>`<button class="tab ${t.sel?"sel":""} ${t.ping?"ping":""}" data-id="${esc(t.id)}" title="${esc(t.tip)}"><span class="a">${esc(t.a)}<i class="${t.dot}"></i></span><span class="b">${esc(t.b)}</span>${t.id?`<span class="x" data-x="${esc(t.id)}" title="Dismiss until it is active again">×</span>`:""}</button>`).join("")
+    +(d.hidden?`<button class="tab hid" data-restore="1" title="Bring back the dismissed sessions"><span class="a">${d.hidden} dismissed</span><span class="b">show all</span></button>`:"")}
+$("#tabs").addEventListener("click",ev=>{
+  if(ev.target.closest("[data-restore]")){DISM={};dismSave();fleetSig="";fleetApply();return}
+  const x=ev.target.closest("[data-x]");if(x){const id=x.dataset.x,c=(fleetRaw?.sessions||[]).find(c=>c.id===id);DISM[id]=c?c.active:Date.now()/1000;dismSave();fleetSig="";
+    if(pin===id){pin=null;history.replaceState(null,"",location.pathname);connect()}fleetApply();return}
+  const t=ev.target.closest("[data-id]");if(!t)return;const id=t.dataset.id||null;if(id===pin)return;
   pin=id;history.replaceState(null,"",pin?"?session="+encodeURIComponent(pin):location.pathname);fleetSig="";connect()});
 
 // the gold callout types itself out when the step changes
@@ -880,7 +895,8 @@ function objectives(c){const e=planAt(c),sec=$("#obj");if(!e||!e.plan.length){se
 // front of a helix spine and older steps recede into the fog; inputs hang on a wall to the left,
 // outputs on a wall to the right. Each new step flies the whole scene back by one.
 let V3=(()=>{try{return localStorage.getItem("ab-view")!=="2d"}catch(_){return true}})();
-const C3={yaw:-.3,pitch:.2,dist:1500,distT:500,tx:0,ty:-10,tz:-170,zShift:0,drag:null,moved:false};
+const HOME3={x:0,y:-10,z:-170};
+const C3={yaw:-.3,pitch:.2,dist:1500,distT:500,tx:0,ty:-10,tz:-170,goal:{...HOME3},focus:null,mark:0,zShift:0,drag:null,moved:false},KEYS=new Set();
 const G3=34;let LX3=250,HY3=150,FLOOR3=-175;let stars3=null,P3=null;
 function setView(v){V3=v;try{localStorage.setItem("ab-view",v?"3d":"2d")}catch(_){}$("#v3b").textContent=v?"3D":"2D";$("#v3b").classList.toggle("on",v);
   $("#stage").classList.toggle("v3",v);if(v)C3.dist=Math.max(C3.dist,1100);fadeT0=0;rebuild()}
@@ -897,10 +913,16 @@ function bez3(P,t,o){const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;
   return[a*P[0][0]+b*P[1][0]+c*P[2][0]+d*P[3][0],a*P[0][1]+b*(P[1][1]+o)+c*(P[2][1]+o)+d*P[3][1],a*P[0][2]+b*P[1][2]+c*P[2][2]+d*P[3][2]]}
 function draw3D(now,dt,st,tint,cn,running,slow,breath){
   const C=C3,x=g;C.dist+=(C.distT-C.dist)*Math.min(1,dt*(RM?60:3));C.zShift*=Math.pow(.5,dt/.2);if(Math.abs(C.zShift)<.05||RM)C.zShift=0;
+  const flying=[...KEYS].some(k=>k!=="shift");C.flyT=flying?(C.flyT||0)+dt:0;
+  if(flying&&!C.drag){const K0=cam3(),hl=Math.hypot(K0.fx,K0.fz)||1,v=C.dist*(KEYS.has("shift")?.9:.32)*Math.min(1,.25+C.flyT*1.1)*dt,G=C.goal;
+    const f=(KEYS.has("w")?1:0)-(KEYS.has("s")?1:0),r=(KEYS.has("d")?1:0)-(KEYS.has("a")?1:0),u=(KEYS.has("e")?1:0)-(KEYS.has("q")?1:0);
+    G.x+=(K0.fx/hl*f+K0.rx*r)*v;G.z+=(K0.fz/hl*f+K0.rz*r)*v;G.y+=u*v;C.mark=now}
+  const ez=RM?1:Math.min(1,dt*7);C.tx+=(C.goal.x-C.tx)*ez;C.ty+=(C.goal.y-C.ty)*ez;C.tz+=(C.goal.z-C.tz)*ez;
   const K=cam3(),s0=K.F/C.dist;LX3=Math.max(190,Math.min(460,W*.25/s0));HY3=Math.max(120,Math.min(230,H*.3/s0));FLOOR3=-HY3-25;const fog=d=>Math.max(.05,Math.min(1,1.35-d/(C.dist+1400)));
   x.setTransform(DPR,0,0,DPR,0,0);x.globalAlpha=1;x.globalCompositeOperation="source-over";x.clearRect(0,0,W,H);
   const nodes=scene.nodes,kc=Math.max(0,nodes.findIndex(n=>n.j===scene.c)),kOf=new Map();
   const npos=nodes.map((n,k)=>{kOf.set(n.j,k);const ph=n.j*.42;return[Math.sin(ph)*24,Math.cos(ph)*17,-(kc-k)*G3+C.zShift]});
+  if(C.focus!=null){const k=kOf.get(C.focus);if(k==null)C.focus=null;else C.goal={x:npos[k][0],y:npos[k][1],z:npos[k][2]}}
   // glow where the tunnel vanishes, in the state's colour
   let gr;const vp=pj(K,0,0,-1900);
   if(vp){gr=x.createRadialGradient(vp[0],vp[1],0,vp[0],vp[1],Math.max(W,H)*.6);gr.addColorStop(0,rgba(tint,.08+.08*energy+.03*breath));gr.addColorStop(1,rgba(tint,0));x.fillStyle=gr;x.fillRect(0,0,W,H)}
@@ -988,6 +1010,12 @@ function draw3D(now,dt,st,tint,cn,running,slow,breath){
       x.globalAlpha=.55;x.strokeStyle=rgba(tint,1);x.setLineDash([2,4]);x.beginPath();x.moveTo(p[0],p[1]+11);x.lineTo(X0,Y0-14);x.stroke();x.setLineDash([]);
       x.globalAlpha=.9;x.fillStyle="#0a0806";x.fillRect(bx,p[1]-11,tw+20,22);x.strokeStyle=rgba(tint,.8);x.strokeRect(bx+.5,p[1]-10.5,tw+19,21);
       x.globalAlpha=1;x.fillStyle=rgba(tint,1);x.textAlign="left";x.fillText(t,bx+10,p[1]+.5)}}}
+  const ma=C.focus!=null?.5:Math.max(0,1-(now-C.mark)/1400)*.8;
+  if(ma>0){const T=[C.tx,C.ty,C.tz],c0=pj(K,...T);x.strokeStyle="#9fd0ff";x.lineWidth=1;
+    for(const[a,b]of[[[-18,0,0],[18,0,0]],[[0,-18,0],[0,18,0]],[[0,0,-18],[0,0,18]]]){const p=pj(K,T[0]+a[0],T[1]+a[1],T[2]+a[2]),q=pj(K,T[0]+b[0],T[1]+b[1],T[2]+b[2]);
+      if(p&&q){x.globalAlpha=ma;x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke()}}
+    const fl=pj(K,T[0],FLOOR3,T[2]);if(c0&&fl){x.globalAlpha=ma*.5;x.setLineDash([2,4]);x.beginPath();x.moveTo(c0[0],c0[1]);x.lineTo(fl[0],fl[1]);x.stroke();x.setLineDash([]);
+      x.beginPath();x.ellipse(fl[0],fl[1],14*fl[2]/s0+2,5*fl[2]/s0+1,0,0,7);x.stroke()}}
   if(hov&&hov.n){const q=P3.nodes.find(o=>o.n===hov.n);if(q){x.globalAlpha=.9;x.strokeStyle="#ffe2a8";x.lineWidth=1;x.strokeRect(q.x-7.5,q.y-7.5,15,15)}}
   x.globalAlpha=1;x.globalCompositeOperation="source-over";
   return pc?pc[1]:H/2}
@@ -995,12 +1023,26 @@ function hit3(x,y){if(!P3)return null;let best=null,bd=144;for(const q of P3.nod
   if(best)return{n:best.n,links:scene.links.filter(l=>l.j===best.n.j)};
   for(const q of P3.labs){const b=q.b;if(x>=b[0]-4&&x<=b[2]+4&&y>=b[1]-3&&y<=b[3]+3)return{v:q.v,side:q.side,links:scene.links.filter(l=>l.s===q.side&&l.key===q.v.key)}}
   return null}
-cv.addEventListener("mousedown",ev=>{if(!V3||ev.button!==0)return;C3.drag={x:ev.clientX,y:ev.clientY,yaw:C3.yaw,pitch:C3.pitch};C3.moved=false});
+cv.addEventListener("mousedown",ev=>{if(!V3||ev.button>2)return;const pan=ev.button!==0||ev.shiftKey;if(pan)ev.preventDefault();
+  C3.drag={x:ev.clientX,y:ev.clientY,lx:ev.clientX,ly:ev.clientY,yaw:C3.yaw,pitch:C3.pitch,pan};C3.moved=false});
+cv.addEventListener("contextmenu",ev=>{if(V3)ev.preventDefault()});
 addEventListener("mousemove",ev=>{const d=C3.drag;if(!d)return;const dx=ev.clientX-d.x,dy=ev.clientY-d.y;if(Math.abs(dx)+Math.abs(dy)>4){C3.moved=true;$("#stage").classList.add("drag")}
-  C3.yaw=d.yaw-dx*.006;C3.pitch=Math.max(-.12,Math.min(1.1,d.pitch+dy*.005));startLoop()});
+  if(d.pan){const K=cam3(),w=C3.dist/K.F,mx=ev.clientX-d.lx,my=ev.clientY-d.ly,G=C3.goal;d.lx=ev.clientX;d.ly=ev.clientY;
+    if(C3.focus!=null){C3.focus=null}G.x+=(-K.rx*mx+K.ux*my)*w;G.y+=K.uy*my*w;G.z+=(-K.rz*mx+K.uz*my)*w;C3.tx=G.x;C3.ty=G.y;C3.tz=G.z;C3.mark=performance.now();startLoop();return}
+  C3.yaw=d.yaw-dx*.006;C3.pitch=Math.max(-.9,Math.min(1.45,d.pitch+dy*.005));startLoop()});
 addEventListener("mouseup",()=>{C3.drag=null;$("#stage").classList.remove("drag")});
-cv.addEventListener("wheel",ev=>{if(!V3||!(ev.ctrlKey||ev.metaKey))return;ev.preventDefault();C3.distT=Math.max(260,Math.min(1600,C3.distT*Math.exp(ev.deltaY*.002)))},{passive:false});
-cv.addEventListener("dblclick",()=>{if(V3)Object.assign(C3,{yaw:-.3,pitch:.2,distT:500})});
+cv.addEventListener("wheel",ev=>{if(!V3||!(ev.ctrlKey||ev.metaKey))return;ev.preventDefault();C3.distT=Math.max(110,Math.min(1800,C3.distT*Math.exp(ev.deltaY*.002)))},{passive:false});
+// double-click a step to pivot on it (the pivot then rides along as the scene flies); empty space resets the camera
+cv.addEventListener("dblclick",ev=>{if(!V3)return;const r=cv.getBoundingClientRect(),h=hit3(ev.clientX-r.left,ev.clientY-r.top);
+  if(h&&h.n){C3.focus=h.n.j;C3.distT=Math.min(C3.distT,230);return}
+  Object.assign(C3,{yaw:-.3,pitch:.2,distT:500,focus:null,goal:{...HOME3}})});
+// fly the pivot: W/S forward and back, A/D sideways, Q/E down and up, shift to go faster
+const FLYK="wasdqe";
+addEventListener("keydown",ev=>{if(!V3||ev.metaKey||ev.ctrlKey||ev.altKey||ev.target.closest?.("input,textarea,select"))return;const k=ev.key.toLowerCase();
+  if(k==="shift"){KEYS.add("shift");return}if(!FLYK.includes(k)||k.length!==1)return;ev.preventDefault();
+  if(C3.focus!=null){C3.focus=null;C3.goal={x:C3.tx,y:C3.ty,z:C3.tz}}KEYS.add(k);startLoop()});
+addEventListener("keyup",ev=>KEYS.delete(ev.key.toLowerCase()));
+addEventListener("blur",()=>KEYS.clear());
 $("#v3b").onclick=()=>setView(!V3);
 // panels lean toward the pointer
 let tiltEl=null;

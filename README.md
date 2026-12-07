@@ -23,7 +23,8 @@ command to run instead: `python3 livesrv.py --port 8932`.
   It switches only after the current one has been quiet for 20 s, so two busy sessions do not make
   it flicker. `?session=<id>` pins one session.
 - **Fleet strip.** One live tile per session active in the last 3 hours (up to 8), across all
-  projects. Click a tile to pin it; the Auto tile unpins.
+  projects. Click a tile to pin it; the Auto tile unpins. The × on a tile dismisses that session
+  until it is active again (kept in this browser); the "dismissed" tile brings them all back.
 - **Whose turn.** Each session shows whether Claude is working, waiting for you (its turn has ended
   or you interrupted it), or asking you something (a question or a plan to approve). The browser
   tab title carries the followed session's state, so a background tab shows when you are needed.
@@ -31,8 +32,10 @@ command to run instead: `python3 livesrv.py --port 8932`.
 
 - **3D trace.** The trace is a flythrough: the current step sits at the front of a helix spine,
   older steps recede into the fog, inputs hang on a wall to the left and outputs on one to the
-  right, and each new step flies the scene back by one. Drag to orbit, ctrl + wheel to zoom,
-  double-click to reset. The 3D button or `V` switches back to the flat 2D view; the choice is
+  right, and each new step flies the scene back by one. Drag to orbit, right-drag (or shift-drag)
+  to move the pivot, WASD to fly it around with Q/E for down/up (shift is faster), ctrl + wheel
+  to zoom. Double-click a step to pivot on it (the camera then rides along with that step), or
+  empty space to reset. The 3D button or `V` switches back to the flat 2D view; the choice is
   remembered.
 - **Mission objectives.** The agent's to-do list (the desktop app's task list, or the CLI's
   TodoWrite and task tools) as a track of stations: done, in progress, queued. It follows the

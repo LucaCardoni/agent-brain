@@ -24,13 +24,26 @@ command to run instead: `python3 livesrv.py --port 8932`.
   it flicker. `?session=<id>` pins one session.
 - **Fleet strip.** One live tile per session active in the last 3 hours (up to 8), across all
   projects. Click a tile to pin it; the Auto tile unpins.
+- **Whose turn.** Each session shows whether Claude is working, waiting for you (its turn has ended
+  or you interrupted it), or asking you something (a question or a plan to approve). The browser
+  tab title carries the followed session's state, so a background tab shows when you are needed.
+  Fleet tiles: a gold dot while working, a ring on your turn, a white pulse while asking.
+
+- **Vault memory.** Your Obsidian vaults, found through Obsidian's own vault list (native, Flatpak
+  or Snap install), shown as a constellation around the session. A session that works inside a
+  vault gets the notes closest to what it is doing, ranked by shared rare words. Notes it read or
+  wrote glow gold, including notes that mirror a code file it touched (`src/server.ts` and
+  `server.ts.md`). For other vaults, only notes the session touched or named count. With no match,
+  you see your vaults' best-connected notes. Wikilinks are the threads between notes. A note
+  flares when a new step mentions it. Click a note to open it in Obsidian.
 
 ## Privacy
 
 Only these leave a transcript: tool names, a short target (file path, command description,
 query), timings, success or failure, token counts, the visible text of messages, and a marker
 where private reasoning happened. Never reasoning content, full tool inputs or tool outputs. The
-server binds to 127.0.0.1 only.
+server binds to 127.0.0.1 only. From Obsidian vaults the page gets note titles, paths inside the
+vault, matched words, tags and links, never note contents, and none of it goes into a hosted copy.
 
 ## Settings (environment)
 
@@ -39,13 +52,15 @@ server binds to 127.0.0.1 only.
 | `AGENT_BRAIN_ROOT` | `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects` | Where transcripts live |
 | `AGENT_BRAIN_SWITCH_AFTER` | `20` | Seconds of quiet before following another session |
 | `AGENT_BRAIN_FLEET_WINDOW` | `10800` | Seconds of recent activity that earn a fleet tile |
+| `AGENT_BRAIN_VAULTS` | | Extra Obsidian vault folders, colon-separated |
 
 ## Files
 
 | File | Role |
 | --- | --- |
 | `brain_trace.py` | Incremental transcript reader and sanitizer (`Session`, `Builder`) |
-| `livesrv.py` | HTTP server: `/` page, `/events` and `/fleet` SSE streams, `/sessions` JSON |
+| `livesrv.py` | HTTP server: `/` page, `/events` and `/fleet` SSE streams, `/sessions` and `/vault` JSON |
+| `vault.py` | Finds and indexes Obsidian vaults, relates their notes to a session |
 | `hud.html` | The page template; `build.py` turns it into `index.html` (gitignored) |
 | `build.py` | `build.py` for the live page; `--artifact TRANSCRIPT STATE OUT` bakes a static replay |
 | `sync.py` | Prints events not yet pushed, for updating a hosted replay copy |

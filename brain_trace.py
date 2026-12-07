@@ -17,6 +17,9 @@ HOME = os.path.expanduser("~")
 SERVERS = {"claude-artifacts": "artifacts", "ccd_turn": "turn", "Claude_Browser": "browser",
            "ccd_session": "session", "ccd_view": "view", "terminal": "terminal"}
 SCRATCH = re.compile(r"^/tmp/claude-\d+/s/[^/]+/scratchpad")
+PASTED = re.compile(r"<pasted_content[^>]*>.*?</pasted_content>", re.S)
+ASKS = ("AskUserQuestion", "ExitPlanMode")  # tool calls that wait on the operator
+TURN_END = ("end_turn", "stop_sequence")
 
 
 def projects_root():
@@ -59,9 +62,9 @@ def category(n, short):
         return "shell"
     if n in ("Agent", "Task", "SubagentHandback"):
         return "agent"
-    if n == "AskUserQuestion":
+    if n in ASKS:
         return "ask"
-    if short.startswith(("turn.", "session.")) or n in ("TodoWrite", "TaskCreate", "TaskUpdate"):
+    if short.startswith(("turn.", "session.")) or n in ("TodoWrite", "TaskCreate", "TaskUpdate", "ToolSearch"):
         return "plan"
     if short.startswith("browser.") or short.startswith("claude-in-.") or "chrome" in short:
         return "browser"
@@ -86,8 +89,13 @@ def target(n, inp, cwd):
         return "final report to the main agent"
     if n in ("Grep", "Glob"):
         return str(inp.get("pattern", "")) + (" in " + short_path(inp["path"], cwd) if inp.get("path") else "")
+    if n == "ExitPlanMode":
+        return "plan for approval"
     if n == "ToolSearch":
-        return inp.get("query", "")
+        q = str(inp.get("query", ""))
+        if q.startswith("select:"):
+            return "load " + ", ".join(tool_name(t.strip()) for t in q[7:].split(",") if t.strip())
+        return "find tools · " + q
     if n.endswith("__guide"):
         return "guide · " + str(inp.get("topic") or inp.get("intent") or "topics")
     if n.endswith("__describe_capabilities"):
@@ -163,6 +171,7 @@ class Builder:
         c = msg.get("content")
         cwd = m["cwd"]
         if t == "assistant":
+            n0 = len(self.ev)
             u = msg.get("usage") or {}
             tot = sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
             if tot:
@@ -182,18 +191,30 @@ class Builder:
                     if n in ("Agent", "Task"):
                         e["sp"] = len(self.order)
                         self.order.append(b.get("id"))
-        elif t == "user" and not o.get("isMeta"):
+            # the reply that ends a turn: from here on the session waits for the operator
+            if msg.get("stop_reason") in TURN_END and len(self.ev) > n0:
+                self.ev[-1]["fin"] = True
+        elif t == "user" and not o.get("isMeta") and not o.get("isCompactSummary"):
             if self.sa is not None:
                 if isinstance(c, list):
                     self._results(c, ts)
                 return  # a subagent's prompts are its brief, not the operator
-            if isinstance(c, str) and c.strip() and not c.lstrip().startswith("<"):
-                self._add({"k": "u", "t": ts, "x": clip(c, 200)})
+            if isinstance(c, str):
+                self._prompt(c, ts)
             if isinstance(c, list):
                 self._results(c, ts)
                 for b in c:
-                    if b.get("type") == "text" and str(b.get("text", "")).strip() and not b["text"].lstrip().startswith("<"):
-                        self._add({"k": "u", "t": ts, "x": clip(b["text"], 200)})
+                    if b.get("type") == "text":
+                        self._prompt(b.get("text"), ts)
+
+    def _prompt(self, text, ts):
+        """An operator message. Pasted blocks become a marker; system-injected messages are skipped."""
+        text = PASTED.sub(" [pasted text] ", str(text or "")).strip()
+        if not text or text.startswith("<"):
+            return
+        e = self._add({"k": "u", "t": ts, "x": clip(text, 200)})
+        if text.startswith("[Request interrupted"):
+            e["fin"] = True  # the operator stopped the turn
 
     def _results(self, c, ts):
         for b in c:
@@ -241,6 +262,12 @@ class Session:
         return {"id": os.path.basename(self.path)[:-6], "title": m["title"] or "untitled session",
                 "project": proj, "branch": m["branch"]}
 
+    def state(self):
+        """'ask' while a question or plan waits on the operator, 'wait' once a turn has ended, else 'work'."""
+        ev = self.main.ev
+        if any(e["k"] == "tc" and e.get("cat") == "ask" and "ok" not in e for e in ev[-60:]):
+            return "ask"
+        return "wait" if ev and ev[-1].get("fin") else "work"
 
     def summary(self):
         """A small live card for the fleet view: what this session is doing right now."""
@@ -253,6 +280,7 @@ class Session:
         done = sum(1 for b in self.subs.values() if any(e.get("tool") == "SubagentHandback" for e in b.ev))
         info.update(
             ctx=self.main.ctx,
+            state=self.state(),
             calls=sum(1 for b in [self.main, *self.subs.values()] for e in b.ev if e["k"] == "tc" and e.get("tool") != "SubagentHandback"),
             subs=max(0, len(self.main.order) - done),
             recent=[key(e) for e in tail],

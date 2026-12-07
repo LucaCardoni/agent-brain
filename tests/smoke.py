@@ -22,12 +22,59 @@ def first_event(url, timeout=10):
                 return json.loads(line[6:])
 
 
+def check_parsing(tmp):
+    """Turn ends, interrupts, pasted prompts, compaction summaries and ToolSearch labels."""
+    sys.path.insert(0, ROOT)
+    import brain_trace as bt
+    path = os.path.join(tmp, "parse.jsonl")
+    recs = [
+        {"type": "user", "message": {"content": "<pasted_content id=\"x\">secret paste</pasted_content> fix this"}},
+        {"type": "user", "message": {"content": "<task-notification>done</task-notification>"}},
+        {"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "a", "name": "ToolSearch", "input": {"query": "select:mcp__ccd_view__get_layout,Read"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "a", "content": "x"}]}},
+        {"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Done."}]}},
+    ]
+    with open(path, "w") as f:
+        f.writelines(json.dumps(r) + "\n" for r in recs)
+    s = bt.Session(path)
+    s.poll()
+    ev = s.events()
+    prompts = [e["x"] for e in ev if e["k"] == "u"]
+    assert prompts == ["[pasted text] fix this"], f"prompts parsed wrong: {prompts}"
+    tool = next(e for e in ev if e["k"] == "tc")
+    assert tool["cat"] == "plan" and tool["tg"] == "load view.get_layout, Read", f"ToolSearch shown as {tool}"
+    assert ev[-1].get("fin") and s.state() == "wait", "end of turn not marked"
+    with open(path, "a") as f:
+        f.write(json.dumps({"type": "user", "isCompactSummary": True, "message": {"content": "This session is being continued"}}) + "\n")
+        f.write(json.dumps({"type": "user", "message": {"content": "and the tests"}}) + "\n")
+        f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
+            {"type": "tool_use", "id": "b", "name": "AskUserQuestion", "input": {"questions": [{}]}}]}}) + "\n")
+    s.poll()
+    assert [e["x"] for e in s.events() if e["k"] == "u"][-1] == "and the tests", "compaction summary shown as a prompt"
+    assert s.state() == "ask", f"open question not seen, state {s.state()}"
+    with open(path, "a") as f:
+        f.write(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "b", "content": "x"}]}}) + "\n")
+        f.write(json.dumps({"type": "user", "message": {"content": [{"type": "text", "text": "[Request interrupted by user]"}]}}) + "\n")
+    s.poll()
+    assert s.state() == "wait", "interrupt did not end the turn"
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="agent-brain-test-")
+    check_parsing(tempfile.mkdtemp(prefix="agent-brain-parse-"))
     port = free_port()
-    env = dict(os.environ, AGENT_BRAIN_ROOT=tmp)
+    # a fake Obsidian vault, and a HOME without Obsidian's registry so the real vaults stay out
+    vault = os.path.join(tmp, "vault")
+    os.makedirs(vault)
+    notes = {"Tax rounding": "Round per line, see [[Checkout]].", "Checkout": "The cart and [[Tax rounding]].",
+             "Garden": "Tomatoes and basil."}
+    for title, text in notes.items():
+        open(os.path.join(vault, title + ".md"), "w").write(text)
+    env = dict(os.environ, AGENT_BRAIN_ROOT=os.path.join(tmp, "projects"), HOME=tmp, AGENT_BRAIN_VAULTS=vault)
+    env.pop("XDG_CONFIG_HOME", None)
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "build.py")], check=True, capture_output=True)
-    fake = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "fakefleet.py"), tmp, "6"])
+    fake = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "fakefleet.py"), os.path.join(tmp, "projects"), "6"])
     srv = subprocess.Popen([sys.executable, "-I", "-B", os.path.join(ROOT, "livesrv.py"), "--port", str(port)],
                            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
@@ -42,12 +89,23 @@ def main():
         assert len(cards) == 3, f"expected 3 fleet cards, got {list(cards)}"
         assert cards["Fix checkout tax rounding"]["calls"] > 0, "busy session shows no tool calls"
         assert cards["Tune the learning rate sweep"]["calls"] == 0, "idle session shows tool calls"
+        assert all(c.get("state") in ("work", "wait", "ask") for c in cards.values()), "fleet cards lack a turn state"
         snap = first_event(base + "/events")
         assert snap["reset"] and snap["session"], "followed stream sent no session"
         assert any(e["k"] == "tc" for e in snap["ev"]), "followed stream sent no tool calls"
         pin = first_event(base + "/events?session=s-ml-3333")
         assert pin["session"]["title"] == "Tune the learning rate sweep", "pinning picked the wrong session"
-        print("ok: page, /sessions, /fleet, /events and ?session= all behave")
+        rows_v = json.load(urllib.request.urlopen(base + "/vault?session=s-shop-1111", timeout=5))
+        assert [v["notes"] for v in rows_v["vaults"]] == [3], f"vault not indexed: {rows_v['vaults']}"
+        titles = [n["title"] for n in rows_v["nodes"]]
+        assert titles and titles[0] == "Tax rounding" and not rows_v["dormant"], f"named note not matched first: {titles}"
+        assert "Checkout" in titles and "Garden" not in titles, f"wrong context notes: {titles}"
+        assert rows_v["edges"], "wikilinks between matched notes missing"
+        assert all("text" not in n and "words" not in n for n in rows_v["nodes"]), "note contents leaked"
+        idle = json.load(urllib.request.urlopen(base + "/vault?session=s-ml-3333", timeout=5))
+        assert idle["dormant"], "unrelated session should show the vault's hubs"
+        print("ok: vault,", end=" ")
+        print("ok: parsing, page, /sessions, /fleet, /events and ?session= all behave")
     finally:
         srv.terminate(); fake.terminate()
         srv.wait(); fake.wait()

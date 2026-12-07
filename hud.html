@@ -19,6 +19,7 @@ button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer
 #top .sub{font-size:9.5px;color:var(--dim);letter-spacing:.08em;margin-top:3px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
 #hud{text-align:right;white-space:nowrap;font-size:9.5px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
 #hud b{color:var(--tx);font-weight:600;font-size:11px;letter-spacing:.04em}
+#eeg{display:block;width:170px;height:28px;margin:0 0 4px auto}
 #ldot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--dim);margin-right:6px;vertical-align:1px}
 #ldot.live{background:var(--au);animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
@@ -30,8 +31,10 @@ button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer
 .tab .a{display:block;font-size:9px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 .tab .b{display:block;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tab i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--ln2);margin-left:6px;vertical-align:1px}
-.tab i.busy{background:var(--au)}
-.tab.ping .b{color:var(--au)}
+.tab i.busy{background:var(--au);box-shadow:0 0 7px var(--au);animation:pulse 1.4s ease-in-out infinite}.tab i.wait{background:none;box-shadow:inset 0 0 0 1px var(--tx)}.tab i.ask{background:#fff;animation:pulse 1.1s ease-in-out infinite}
+.tab.ping .b{color:var(--au);text-shadow:0 0 10px #f0b44a99}.tab{position:relative}
+.tab.ping:after{content:"";position:absolute;left:0;right:18px;bottom:-2px;height:2px;background:linear-gradient(90deg,transparent,var(--au),transparent);animation:sweep .9s ease-out}
+@keyframes sweep{from{transform:scaleX(0);opacity:1}to{transform:scaleX(1);opacity:0}}
 /* stage */
 #stage{position:relative;height:clamp(380px,60vh,660px);border-bottom:1px solid var(--ln);overflow:hidden}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
@@ -39,21 +42,39 @@ button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer
 #ovl{top:10px;left:18px}#ovr{top:10px;right:18px;text-align:right}
 #ovb{bottom:34px;left:18px;text-transform:none;letter-spacing:.02em;max-width:calc(50vw - 320px);overflow:hidden;text-overflow:ellipsis}
 @media (max-width:1180px){#ovb{display:none}}
-#call{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);border:1px solid var(--au);background:#0a0806e6;padding:5px 12px;font-size:12px;color:var(--au);letter-spacing:.03em;white-space:nowrap;max-width:min(560px,70vw);overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 0 0 3px #0a0806}
+#call{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);border:1px solid var(--au);background:#0a0806e6;padding:5px 12px;font-size:12px;color:var(--au);letter-spacing:.03em;white-space:nowrap;max-width:min(560px,70vw);overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 0 0 3px #0a0806,0 0 22px #f0b44a40;text-shadow:0 0 8px #f0b44a80}
+#call.gl{animation:glitch .38s steps(2,end)}
+@keyframes glitch{0%{text-shadow:-3px 0 #ff5a4a,3px 0 #8fc4ff;transform:translateX(-50%) skewX(-12deg)}30%{text-shadow:2px 0 #ff5a4a,-2px 0 #8fc4ff;transform:translateX(calc(-50% + 3px))}
+  60%{text-shadow:-1px 0 #ff5a4a,1px 0 #8fc4ff;transform:translateX(calc(-50% - 2px)) skewX(6deg)}100%{text-shadow:0 0 8px #f0b44a80;transform:translateX(-50%)}}
 #call.er{border-color:var(--rd);color:var(--rd)}
 #call:empty{display:none}
 #vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 52%,transparent 55%,#070605d0 100%)}
 #grain{position:absolute;inset:0;pointer-events:none;opacity:.045}
-#card{position:absolute;z-index:3;pointer-events:none;min-width:190px;max-width:340px;background:#0a0806f2;border:1px solid var(--ln2);border-left:2px solid var(--au);padding:7px 10px 8px;font-size:10.5px;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
-#card.on{opacity:1;transform:none}
-#card .t{color:var(--au);font-weight:600;letter-spacing:.03em;margin-bottom:2px}#card .r{color:var(--tx);overflow-wrap:anywhere}
-#card .m{color:var(--dim);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;margin-top:5px}
+#vault{position:relative;height:clamp(220px,30vh,320px);border-bottom:1px solid var(--ln);overflow:hidden;background:radial-gradient(ellipse 55% 85% at 50% 52%,#0d0a07,transparent 70%)}
+#vault[hidden]{display:none}
+#vc{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#vault .vh{position:absolute;top:9px;left:18px;right:18px;display:flex;justify-content:space-between;gap:12px;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none;white-space:nowrap}
+#vault .vh b{color:var(--dim);font-weight:400;margin-right:6px}#vault .vh>span:first-child{font-weight:600}#vmeta{color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+#vfoot{position:absolute;bottom:8px;left:18px;right:18px;font-size:9.5px;letter-spacing:.06em;color:var(--dim);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+#card,#vcard{position:absolute;z-index:3;pointer-events:none;min-width:190px;max-width:340px;background:#0a0806f2;border:1px solid var(--ln2);border-left:2px solid var(--au);padding:7px 10px 8px;font-size:10.5px;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+#card.on,#vcard.on{opacity:1;transform:none}
+#vcard .t,#card .t{color:var(--au);font-weight:600;letter-spacing:.03em;margin-bottom:2px}#vcard .r,#card .r{color:var(--tx);overflow-wrap:anywhere}
+#vcard .m,#card .m{color:var(--dim);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;margin-top:5px}
 .q{cursor:pointer}.q:hover{color:var(--tx);background:#f0b44a0d}
 #tl{position:absolute;left:0;right:0;bottom:0;height:20px;width:100%;cursor:pointer}
 /* prompt line */
 #prompt{display:flex;align-items:center;gap:14px;padding:9px 18px;border-bottom:1px solid var(--ln);font-size:12.5px}
 #prompt .p1{font-weight:700}#prompt .p2{color:var(--mid);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #prompt .p2:after{content:"";display:inline-block;width:7px;height:13px;background:var(--tx);margin-left:3px;vertical-align:-2px;animation:pulse 1.1s steps(1) infinite}
+#st{flex:0 0 auto;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+#st i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:0}
+#st.work{color:var(--au);text-shadow:0 0 10px #f0b44a66}#st.work i{background:var(--au);box-shadow:0 0 8px var(--au);animation:pulse 1.2s ease-in-out infinite}
+#st.work:after{content:"";display:inline-block;width:26px;height:2px;margin-left:9px;vertical-align:2px;background:linear-gradient(90deg,transparent,var(--au),transparent) no-repeat;background-size:40% 100%;animation:scan 1.1s linear infinite}
+@keyframes scan{from{background-position:-60% 0}to{background-position:160% 0}}
+#st.wait{color:#cfe4ff}#st.wait i{box-shadow:inset 0 0 0 1px #cfe4ff,0 0 8px #8fc4ff;animation:pulse 3s ease-in-out infinite}
+#st.ask{color:#fff;text-shadow:0 0 10px #fff8}#st.ask i{background:#fff;animation:pulse 1.1s ease-in-out infinite}
+#st.idle i{background:var(--dim)}
+#prompt:not(.work) .p2:after{animation:none;opacity:.25}
 #ctl{display:flex;gap:4px;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase}
 #ctl button{padding:3px 8px;border:1px solid var(--ln2);color:var(--mid)}
 #ctl button:hover{color:var(--tx);border-color:var(--dim)}
@@ -73,7 +94,10 @@ button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer
 .mx{grid-template-columns:5em minmax(0,1fr) 2.6em}
 .chat{margin-bottom:7px}.chat .w{font-size:9px;letter-spacing:.08em;color:var(--au)}.chat .w.c{color:var(--cu)}
 .chat .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--mid);overflow-wrap:anywhere}
-.big{font-size:26px;font-weight:600;letter-spacing:-.01em;line-height:1.1}
+@keyframes rowin{0%{background:#f0b44a38;transform:translateX(-8px);opacity:0}25%{opacity:1}100%{background:transparent;transform:none}}
+.new{animation:rowin .9s cubic-bezier(.2,.8,.2,1) both}
+.p{transition:background .3s}.p:hover{background:#0c0a08}
+.big{font-size:26px;text-shadow:0 0 18px #f0b44a2e;font-weight:600;letter-spacing:-.01em;line-height:1.1}
 .kv{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:2px 10px}.kv dt{color:var(--dim);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase}
 .kv dd{overflow-wrap:anywhere}
 .foot{margin-top:8px;font-size:9.5px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
@@ -87,7 +111,7 @@ button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer
 <body>
 <header id="top">
   <div><h1>CLAUDE CODE / AGENT BRAIN</h1><div class="sub" id="sub">—</div></div>
-  <div id="hud"><div><span id="ldot"></span><span id="ltxt">linking…</span></div><div><b id="clk">00:00:00</b> &nbsp; <b id="fps">—</b> FPS</div></div>
+  <div id="hud"><canvas id="eeg" aria-hidden="true"></canvas><div><span id="ldot"></span><span id="ltxt">linking…</span></div><div><b id="clk">00:00:00</b> &nbsp; <b id="fps">—</b> FPS</div></div>
 </header>
 <nav id="tabs"></nav>
 <main id="stage">
@@ -99,8 +123,13 @@ button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer
   <canvas id="tl" aria-label="Timeline: click to jump"></canvas>
   <div id="card"></div>
 </main>
-<div id="prompt"><span class="p1">claude</span><span class="p2" id="ptitle"># —</span>
+<div id="prompt"><span class="p1">claude</span><span class="p2" id="ptitle"># —</span><span id="st" role="status"></span>
   <div id="ctl"><button id="prev" title="Previous event (←)">◂</button><button id="next" title="Next event (→)">▸</button><button id="play" title="Replay (space)">replay</button><button id="spd" title="Replay speed">2×</button><button id="live" class="on" title="Follow live (L)">live</button></div></div>
+<section id="vault" hidden aria-label="Obsidian notes related to this session">
+  <canvas id="vc"></canvas>
+  <div class="vh"><span><b>09</b>vault memory</span><span id="vmeta"></span></div>
+  <div id="vfoot"></div><div id="vcard"></div>
+</section>
 <section id="grid">
   <div class="p"><h3><span><b>01</b>session chat</span><span id="h1"></span></h3><div id="p1"></div></div>
   <div class="p"><h3><span><b>02</b>tool queue</span><span id="h2"></span></h3><div id="p2"></div></div>
@@ -128,11 +157,14 @@ const hms=ms=>{const s=Math.max(0,Math.floor(ms/1000));return[s/3600,s%3600/60,s
 const secs=ms=>isNaN(ms)?"":ms<10000?(ms/1000).toFixed(1)+"s":ms<60000?Math.round(ms/1000)+"s":Math.floor(ms/60000)+"m"+String(Math.round(ms%60000/1000)).padStart(2,"0");
 const clip=(s,n)=>s.length>n?s.slice(0,Math.max(1,n-1))+"…":s;
 const isHB=e=>e.k==="tc"&&e.tool==="SubagentHandback";
+const ago=ms=>{ms=Math.max(0,ms);const two=v=>String(Math.floor(v)).padStart(2,"0");
+  return ms<60000?Math.floor(ms/1000)+"s":ms<3600000?Math.floor(ms/60000)+"m"+two(ms%60000/1000):Math.floor(ms/3600000)+"h"+two(ms%3600000/60000)};
+const STATE={work:"working",wait:"your turn",ask:"needs your answer",idle:"quiet"};
 
 // ---------- events ----------
 const by=new Map();let E=[],cur=-1,mode="live",playing=false,speed=2,tm=0,session=SNAP.session||null,link="pending",lastSync=Date.parse(SNAP.at)||0,lastNew=0;
 function clean(e){if(!e||typeof e.i!=="number"||!["u","th","say","tc"].includes(e.k))return null;
-  return {i:e.i,k:e.k,t:String(e.t||""),x:String(e.x||"").slice(0,300),tool:String(e.tool||"").slice(0,60),cat:CATS.includes(e.cat)?e.cat:"read",tg:String(e.tg||"").slice(0,120),ok:e.ok===false?false:e.ok===true?true:undefined,end:e.end?String(e.end):"",c:+e.c||0,sa:Number.isInteger(e.sa)?e.sa:null,sl:String(e.sl||"").slice(0,60),sp:Number.isInteger(e.sp)?e.sp:null}}
+  return {i:e.i,k:e.k,t:String(e.t||""),x:String(e.x||"").slice(0,300),tool:String(e.tool||"").slice(0,60),cat:CATS.includes(e.cat)?e.cat:"read",tg:String(e.tg||"").slice(0,120),ok:e.ok===false?false:e.ok===true?true:undefined,end:e.end?String(e.end):"",c:+e.c||0,sa:Number.isInteger(e.sa)?e.sa:null,sl:String(e.sl||"").slice(0,60),sp:Number.isInteger(e.sp)?e.sp:null,fin:e.fin===true}}
 function merge(list){const fresh=[];for(const r of list){const e=clean(r);if(!e)continue;if(!by.has(e.i))fresh.push(e);by.set(e.i,e)}
   E=[...by.values()].sort((a,b)=>(tms(a)-tms(b))||(a.i-b.i));return fresh}
 merge(SNAP.ev||[]);cur=E.length-1;
@@ -236,13 +268,28 @@ function paint(){
   x.globalAlpha=1;
 }
 function spawn(l,n,burst){for(let k=0;k<n;k++)parts.push({l,t:burst?-k*.045:-Math.random()*.3,v:(burst?.9:.45)+Math.random()*.35,o:(Math.random()-.5)*(l.cur?8:4),a:burst?1:.7});if(parts.length>260)parts.splice(0,parts.length-260)}
-let fpsN=0,fpsT=0,lastF=0,stream=0;
+// ---------- life: the stage breathes with the session's state and flares on every event ----------
+let fpsN=0,fpsT=0,lastF=0,stream=0,energy=0,rings=[],sparkAcc=0,beatT=0,eegAcc=0,eegHead=0,TS=null;
+const TINT={work:"240,180,74",wait:"143,196,255",ask:"255,255,255",idle:"163,144,122"};
+const rgba=(c,a)=>`rgba(${c},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
+const QRS=[.06,.12,-.2,1,-.55,.2,.12,.05,.02],EEGN=160,eeg=new Float32Array(EEGN),eq=[];
+const eegC=$("#eeg"),eg=eegC.getContext("2d");
+// an event: energy up, a shockwave from the current step, a spike on the heartbeat trace
+function kick(n){energy=Math.min(1.6,energy+.3+.1*Math.min(5,n));const amp=Math.min(1.15,.75+.08*n);
+  for(let k=0;k<QRS.length;k++)eq[k]=(eq[k]||0)+QRS[k]*amp;
+  const cn=scene&&scene.nodes.find(x=>x.j===scene.c);if(cn)rings.push({t0:performance.now(),y:cn.y});if(rings.length>6)rings.shift();startLoop()}
+function curState(){return mode==="live"?(TS?TS.s:"idle"):playing?"work":"idle"}
 function frame(now){
   raf=0;if(document.hidden||!scene)return;
   // when nothing new has arrived for a while, draw at ~30 fps instead of 60
   if(now-lastNew>15000&&!playing&&now-lastF<32){raf=requestAnimationFrame(frame);return}
   const dt=Math.min(.05,(now-(lastF||now))/1000);lastF=now;
   if(!fpsT)fpsT=now;fpsN++;if(now-fpsT>=1000){$("#fps").textContent=Math.round(fpsN*1000/(now-fpsT));fpsN=0;fpsT=now}
+  const st=curState(),tint=TINT[st];
+  // a steady stream only while the current step is a tool call that is still running (live, started under 30 min ago)
+  const cn=scene.nodes.find(n=>n.j===scene.c),running=!!cn&&mode==="live"&&cn.e.k==="tc"&&cn.e.ok===undefined&&Date.now()-tms(cn.e)<1800000;
+  energy=Math.max(running?.5:{work:.28,ask:.32,wait:.06,idle:.02}[st],energy*Math.pow(.5,dt/1.4));
+  const cy=cn?cn.y:scene.mid,slow=st==="wait"||st==="idle",breath=(Math.sin(now/(slow?1500:360))+1)/2;
   g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);g.save();
   // reveal: on load (and on a session switch) the picture opens outward from the spine
   if(introT0<0)introT0=now;const ip=RM?1:Math.min(1,(now-introT0)/1300),ie=1-(1-ip)**3;
@@ -250,27 +297,68 @@ function frame(now){
   const fp=RM||!fadeT0?1:Math.min(1,(now-fadeT0)/fadeMs);
   if(fp<1){g.globalAlpha=1-fp;g.drawImage(prevC,0,0);g.globalAlpha=fp}
   g.drawImage(cache,0,0);g.globalAlpha=1;g.setTransform(DPR,0,0,DPR,0,0);
-  // hovered step or label: light up its bundles
-  if(hov&&hov.links.length){g.globalCompositeOperation="lighter";g.strokeStyle="#ffe2a8";g.lineWidth=.8;
-    for(const l of hov.links)for(let k=0;k<7;k++){const o=(k-3)*2.6;g.globalAlpha=.16*(1-Math.abs(k-3)/4);g.beginPath();g.moveTo(l.x0,l.y0);g.bezierCurveTo(l.c1x,l.y0+o*4,l.c2x,l.y1+o*4,l.x1,l.y1);g.stroke()}
-    g.globalCompositeOperation="source-over";g.globalAlpha=1}
-  g.fillStyle="#d8b98c";for(const d of dust){d.y-=d.v;if(d.y<0){d.y=H;d.x=Math.random()*W}g.globalAlpha=d.a;g.fillRect(d.x,d.y,1,1)}
-  // a steady stream only while the current step is a tool call that is still running (live, started under 30 min ago);
-  // finished steps and messages get one burst when they arrive, nothing after
-  const cn=scene.nodes.find(n=>n.j===scene.c),running=!!cn&&mode==="live"&&cn.e.k==="tc"&&cn.e.ok===undefined&&Date.now()-tms(cn.e)<1800000;
-  if(running){const curL=scene.links.filter(l=>l.cur);stream+=dt;if(curL.length&&stream>.09){stream=0;spawn(curL[Math.floor(Math.random()*curL.length)],1,false)}}
   g.globalCompositeOperation="lighter";
+  // core glow in the state's colour: amber working, ice blue on your turn, white while asking
+  let gr=g.createRadialGradient(scene.sx,cy,0,scene.sx,cy,Math.max(W,H)*.45);
+  gr.addColorStop(0,rgba(tint,.05+.09*energy+.035*breath));gr.addColorStop(.35,rgba(tint,.02+.03*energy));gr.addColorStop(1,rgba(tint,0));
+  g.fillStyle=gr;g.fillRect(0,0,W,H);
+  // a slow scan band sweeping down the stage
+  const sy=((now/6000)%1)*(H+160)-80;gr=g.createLinearGradient(0,sy-60,0,sy+60);
+  gr.addColorStop(0,rgba(tint,0));gr.addColorStop(.5,rgba(tint,.025+.035*energy));gr.addColorStop(1,rgba(tint,0));g.fillStyle=gr;g.fillRect(0,sy-60,W,120);
+  // current down the spine: bright dashes fall along both rails into the current step
+  if(st!=="idle"){const per=st==="wait"?3.4:1.25/(1+energy*.9),n=st==="wait"?1:3;g.lineWidth=1.3;
+    for(let q=0;q<n;q++){const f=(now/1000/per+q/n)%1,y=scene.top-14+f*(cy-scene.top+14),len=30+energy*30;
+      gr=g.createLinearGradient(0,y-len,0,y);gr.addColorStop(0,rgba(tint,0));gr.addColorStop(1,rgba(tint,(slow?.35:.75)*(.4+.6*f)));
+      g.strokeStyle=gr;g.beginPath();g.moveTo(scene.sx-3,y-len);g.lineTo(scene.sx-3,y);g.moveTo(scene.sx+3,y-len);g.lineTo(scene.sx+3,y);g.stroke()}}
+  // hovered step or label: light up its bundles
+  if(hov&&hov.links.length){g.strokeStyle="#ffe2a8";g.lineWidth=.8;
+    for(const l of hov.links)for(let k=0;k<7;k++){const o=(k-3)*2.6;g.globalAlpha=.16*(1-Math.abs(k-3)/4);g.beginPath();g.moveTo(l.x0,l.y0);g.bezierCurveTo(l.c1x,l.y0+o*4,l.c2x,l.y1+o*4,l.x1,l.y1);g.stroke()}}
+  // dust drifts faster and brighter with energy
+  g.fillStyle="#d8b98c";const dv=1+energy*2.2;
+  for(const d of dust){d.y-=d.v*dv;if(d.y<0){d.y=H;d.x=Math.random()*W}g.globalAlpha=Math.min(1,d.a*(1+energy*1.4));g.fillRect(d.x,d.y,1,1)}
+  if(running){const curL=scene.links.filter(l=>l.cur);stream+=dt;if(curL.length&&stream>.07){stream=0;spawn(curL[Math.floor(Math.random()*curL.length)],1,false)}}
+  // synapses: faint sparks run along older links, more of them the busier the session is
+  sparkAcc+=dt*{work:5,ask:2.5,wait:.9,idle:.25}[st]*(1+energy*2.5);
+  while(sparkAcc>=1){sparkAcc--;const L=scene.links;if(!L.length||parts.length>240)break;
+    const l=L[L.length-1-Math.floor(Math.random()**2*L.length)];parts.push({l,t:0,v:.3+Math.random()*.45,o:(Math.random()-.5)*3,a:.3+Math.random()*.35})}
   for(let k=parts.length-1;k>=0;k--){const p=parts[k];p.t+=p.v*dt;if(p.t>=1){parts.splice(k,1);continue}if(p.t<0)continue;
     const e=p.t*p.t*(3-2*p.t),o=p.o*Math.sin(Math.PI*e);
     for(let q=0;q<3;q++){const[x,y]=bez(p.l,Math.max(0,e-q*.012),o/4);g.globalAlpha=p.a*(1-q*.32);g.fillStyle=q?p.l.col:"#fff4dc";g.fillRect(x-(q?.6:1),y-(q?.6:1),q?1.2:2,q?1.2:2)}}
+  // shockwaves: a ring and a horizon flash from the step that just arrived
+  for(let k=rings.length-1;k>=0;k--){const r=rings[k],p=(now-r.t0)/1100;if(p>=1){rings.splice(k,1);continue}const e=1-(1-p)**3,hw=e*W*.45;
+    g.globalAlpha=(1-p)*.85;g.strokeStyle=rgba(tint,1);g.lineWidth=.4+1.6*(1-p);g.beginPath();g.arc(scene.sx,r.y,6+e*120,0,7);g.stroke();
+    g.globalAlpha=(1-p)*(1-p)*.5;g.beginPath();g.arc(scene.sx,r.y,4+e*60,0,7);g.stroke();
+    gr=g.createLinearGradient(scene.sx-hw,0,scene.sx+hw,0);gr.addColorStop(0,rgba(tint,0));gr.addColorStop(.5,rgba(tint,1));gr.addColorStop(1,rgba(tint,0));
+    g.globalAlpha=(1-p)*.6;g.strokeStyle=gr;g.lineWidth=1.2;g.beginPath();g.moveTo(scene.sx-hw,r.y);g.lineTo(scene.sx+hw,r.y);g.stroke()}
   g.globalCompositeOperation="source-over";
-  if(cn){const pul=RM||!running?0:(Math.sin(now/420)+1)/2,r=16+pul*8,gr=g.createRadialGradient(scene.sx,cn.y,0,scene.sx,cn.y,r),er=cn.e.ok===false;
-    gr.addColorStop(0,er?"#ff5a4a88":"#f0b44a88");gr.addColorStop(1,"#f0b44a00");g.globalAlpha=1;g.fillStyle=gr;g.beginPath();g.arc(scene.sx,cn.y,r,0,7);g.fill();
-    g.fillStyle=er?COL.err:"#f0c15a";g.beginPath();g.arc(scene.sx,cn.y,4.6,0,7);g.fill()}
+  // the current step: a glowing core inside two counter-rotating reticles
+  if(cn){const er=cn.e.ok===false,c=er?"255,90,74":tint,pul=RM?0:running?(Math.sin(now/300)+1)/2:breath*.6,r=17+pul*9+energy*6;
+    gr=g.createRadialGradient(scene.sx,cn.y,0,scene.sx,cn.y,r);gr.addColorStop(0,rgba(c,.6));gr.addColorStop(1,rgba(c,0));
+    g.globalAlpha=1;g.fillStyle=gr;g.beginPath();g.arc(scene.sx,cn.y,r,0,7);g.fill();
+    g.fillStyle=er?COL.err:st==="wait"?"#d6ebff":st==="ask"?"#ffffff":"#f0c15a";g.beginPath();g.arc(scene.sx,cn.y,4.2+pul*1.2,0,7);g.fill();
+    if(!RM){const rot=now/(slow?2200:running?380:700);g.strokeStyle=rgba(c,1);g.lineWidth=1;
+      for(const[rr,dir,len,al]of[[11,1,1.1,.85],[18,-1,.55,.55],[25,1,.25,.3]]){g.globalAlpha=al;
+        for(let q=0;q<2;q++){const a=rot*dir+q*Math.PI;g.beginPath();g.arc(scene.sx,cn.y,rr+(rr>11?energy*3:0),a,a+len);g.stroke()}}}}
   if(hov&&hov.n){g.globalAlpha=.9;g.strokeStyle="#ffe2a8";g.lineWidth=1;g.strokeRect(scene.sx-6.5,hov.n.y-6.5,13,13)}
   g.globalAlpha=1;g.restore();
+  drawEEG(dt,st,tint);drawVault(now,dt,tint);
   if(!RM)raf=requestAnimationFrame(frame);
 }
+// heartbeat monitor in the header: a steady beat whose rate follows the state, a spike on every event
+function drawEEG(dt,st,tint){
+  beatT+=dt;const per={work:.95/(1+energy*.5),ask:.55,wait:2.4,idle:4.5}[st];
+  if(beatT>=per){beatT=0;const amp={work:.45,ask:.5,wait:.28,idle:.12}[st];for(let k=0;k<QRS.length;k++)eq[k]=(eq[k]||0)+QRS[k]*amp}
+  eegAcc+=dt;while(eegAcc>=1/50){eegAcc-=1/50;eeg[eegHead]=(Math.random()-.5)*(.03+.1*energy)+(eq.shift()||0);eegHead=(eegHead+1)%EEGN}
+  const w=eegC.clientWidth,h=eegC.clientHeight;if(!w)return;
+  if(eegC.width!==Math.round(w*DPR)){eegC.width=Math.round(w*DPR);eegC.height=Math.round(h*DPR)}
+  eg.setTransform(DPR,0,0,DPR,0,0);eg.clearRect(0,0,w,h);
+  eg.globalAlpha=1;eg.fillStyle="#1f1913";for(let x=0;x<w;x+=10)eg.fillRect(x,h/2,1,1);
+  const pts=[];for(let k=0;k<EEGN;k++){const v=eeg[(eegHead+k)%EEGN];pts.push([k/(EEGN-1)*w,h/2-v*h*.42])}
+  eg.lineJoin="round";
+  for(const[lw,al]of[[3.5,.18],[1.1,1]]){eg.lineWidth=lw;
+    const lg=eg.createLinearGradient(0,0,w,0);lg.addColorStop(0,rgba(tint,0));lg.addColorStop(.7,rgba(tint,al*.7));lg.addColorStop(1,rgba(tint,al));eg.strokeStyle=lg;
+    eg.beginPath();pts.forEach(([x,y],k)=>k?eg.lineTo(x,y):eg.moveTo(x,y));eg.stroke()}
+  const[hx,hy]=pts[pts.length-1];eg.fillStyle="#fff";eg.beginPath();eg.arc(hx-1,hy,1.8,0,7);eg.fill()}
 function startLoop(){if(!raf)raf=requestAnimationFrame(frame)}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){lastF=0;startLoop()}});
 // ---------- hover cards: a step on the spine, or an input/output label ----------
@@ -315,6 +403,11 @@ tl.addEventListener("click",ev=>{if(!pos.length)return;const r=tl.getBoundingCli
 // ---------- panels (coalesced: at most ~6 renders a second) ----------
 let pTimer=0,pLast=0;
 function panelsSoon(){if(pTimer)return;const wait=Math.max(0,160-(performance.now()-pLast));pTimer=setTimeout(()=>{pTimer=0;pLast=performance.now();panels()},wait)}
+// rows and messages slide in the first time they are drawn; a negative delay keeps the animation
+// running smoothly across the panel re-renders that happen while it plays
+const seen=new Map();
+function nw(i){const now=performance.now();let t=seen.get(i);if(t==null){t=now;seen.set(i,t)}const a=now-t;
+  return a<900?{c:" new",s:`animation-delay:-${a|0}ms`}:{c:"",s:""}}
 function derive(c){
   const st={calls:0,err:0,turns:0,ctx:0,prev:0,peak:0,cat:{},pods:new Map(),series:[],chat:[],queue:[]};
   for(let j=0;j<=c;j++){const e=E[j];
@@ -342,12 +435,12 @@ function panels(){
   typeCall(e?`${(e.sa!=null?"⤷ "+e.sl+" / ":"")+what(e).toUpperCase()} / ${clip(tgt(e)||"—",64)}`:"");$("#call").classList.toggle("er",e?.ok===false);
   // 01 chat
   $("#h1").textContent=`${st.turns} turns`;
-  $("#p1").innerHTML=st.chat.length?st.chat.map(x=>`<div class="chat"><div class="w ${x.k==="say"?"c":""}">${x.k==="u"?"OPERATOR":"CLAUDE"} · ${esc(clock(tms(x)))}</div><div class="t">${esc(x.x)}</div></div>`).join(""):`<div class="empty">no messages yet</div>`;
+  $("#p1").innerHTML=st.chat.length?st.chat.map(x=>{const f=nw("c"+x.i);return `<div class="chat${f.c}" style="${f.s}"><div class="w ${x.k==="say"?"c":""}">${x.k==="u"?"OPERATOR":"CLAUDE"} · ${esc(clock(tms(x)))}</div><div class="t">${esc(x.x)}</div></div>`}).join(""):`<div class="empty">no messages yet</div>`;
   // 02 queue
   $("#h2").textContent=`${st.calls} calls`;
   $("#p2").innerHTML=st.queue.length?st.queue.map(j=>{const x=E[j],d=x.end?Date.parse(x.end)-tms(x):NaN,run=x.ok===undefined,w=isNaN(d)?0:Math.min(100,Math.log10(1+d/100)/Math.log10(601)*100);
     const s=x.ok===false?`<span class="rd">err</span>`:run?`<span class="au">in</span>`:`<span class="dim">${secs(d)}</span>`;
-    return `<div class="row q ${j===c?"cur":""}" data-j="${j}"><span class="n">${j+1}</span><span>${esc((x.sa!=null?"⤷":"")+x.tool)}</span><span class="mid">${esc(x.tg)}</span><span class="bar" style="--k:${col(x)}"><i style="width:${run?100:w}%;${run?"opacity:.35":""}"></i></span>${s}</div>`}).join(""):`<div class="empty">no tool calls yet</div>`;
+    const f=nw("q"+x.i);return `<div class="row q ${j===c?"cur":""}${f.c}" style="${f.s}" data-j="${j}"><span class="n">${j+1}</span><span>${esc((x.sa!=null?"⤷":"")+x.tool)}</span><span class="mid">${esc(x.tg)}</span><span class="bar" style="--k:${col(x)}"><i style="width:${run?100:w}%;${run?"opacity:.35":""}"></i></span>${s}</div>`}).join(""):`<div class="empty">no tool calls yet</div>`;
   // 03 inspector
   if(e){const d=e.end?Date.parse(e.end)-tms(e):NaN;$("#h3").textContent=`#${c+1}`;
     $("#p3").innerHTML=`<div class="big" style="font-size:15px;margin-bottom:7px;color:${e.ok===false?"var(--rd)":"var(--tx)"}">${esc(what(e))}</div><dl class="kv">
@@ -365,15 +458,22 @@ function panels(){
   $("#h5").textContent=st.peak?`peak ${fmt(st.peak)}`:"";
   const S=st.series,n=Math.min(S.length,140);let pts="";
   if(n>1){let lo=Infinity,hi=0;for(const v of S){if(v<lo)lo=v;if(v>hi)hi=v}lo*=.96;for(let k=0;k<n;k++){const v=S[Math.floor(k*(S.length-1)/(n-1))];pts+=`${(k/(n-1)*300).toFixed(1)},${(46-(v-lo)/(hi-lo||1)*42).toFixed(1)} `}}
-  $("#p5").innerHTML=`<div class="big">${st.ctx?fmt(st.ctx):"—"}</div><div class="foot" style="margin:2px 0 8px">tokens in context${st.prev?` · <span class="${st.ctx>=st.prev?"au":"mid"}">${st.ctx>=st.prev?"+":""}${fmt(st.ctx-st.prev)}</span>`:""}</div>
+  $("#p5").innerHTML=`<div class="big" id="ctxbig">${ctxShown?fmt(ctxShown):"—"}</div><div class="foot" style="margin:2px 0 8px">tokens in context${st.prev?` · <span class="${st.ctx>=st.prev?"au":"mid"}">${st.ctx>=st.prev?"+":""}${fmt(st.ctx-st.prev)}</span>`:""}</div>
     <svg viewBox="0 0 300 50" preserveAspectRatio="none" height="50"><polyline points="${pts}" fill="none" stroke="#f0b44a" stroke-width="1.2" vector-effect="non-scaling-stroke"/>${pts?`<polygon points="0,50 ${pts}300,50" fill="#f0b44a" fill-opacity=".07"/>`:""}</svg>`;
+  tweenCtx(st.ctx);
   // 06 mix
   $("#h6").innerHTML=st.err?`<span class="rd">${st.err} faults</span>`:"0 faults";
   const mx=Math.max(1,...CATS.map(k=>st.cat[k]||0));
   $("#p6").innerHTML=CATS.map(k=>`<div class="row mx"><span class="mid">${k}</span><span class="bar" style="--k:${COL[k]}"><i style="width:${(st.cat[k]||0)/mx*100}%"></i></span><span style="text-align:right">${st.cat[k]||0}</span></div>`).join("");
   matrix(c);hist(c);
+  statusUI();
   $("#live").classList.toggle("on",mode==="live");$("#play").classList.toggle("on",playing);$("#play").textContent=playing?"pause":"replay";$("#spd").textContent=speed+"×";
 }
+// the context figure counts toward its new value instead of jumping
+let ctxShown=0,ctxTo=0,ctxRaf=0;
+function tweenCtx(to){ctxTo=to;if(RM||!ctxShown)ctxShown=to;if(!ctxRaf)ctxRaf=requestAnimationFrame(stepCtx)}
+function stepCtx(){ctxRaf=0;const d=ctxTo-ctxShown;ctxShown=Math.abs(d)<2?ctxTo:ctxShown+d*.14;
+  const el=$("#ctxbig");if(el)el.textContent=ctxShown?fmt(ctxShown):"—";if(ctxShown!==ctxTo)ctxRaf=requestAnimationFrame(stepCtx)}
 function matrix(c){const m=$("#mx"),w=m.clientWidth,h=96;if(!w)return;m.width=Math.round(w*DPR);m.height=Math.round(h*DPR);const x=m.getContext("2d");x.setTransform(DPR,0,0,DPR,0,0);
   const cols=Math.max(12,Math.floor((w-56)/11)),rows=CATS.length,t0=E.length?tms(E[0]):0,t1=c>=0?tms(E[c]):t0,span=Math.max(1,t1-t0),cnt=CATS.map(()=>new Array(cols).fill(0));let top=1;
   for(let j=0;j<=c;j++){const e=E[j];if(e.k!=="tc"||isHB(e))continue;const b=Math.min(cols-1,Math.floor((tms(e)-t0)/span*cols)),r=CATS.indexOf(e.cat);if(r>=0){cnt[r][b]++;if(cnt[r][b]>top)top=cnt[r][b]}}
@@ -388,14 +488,32 @@ function hist(c){const m=$("#hist"),w=m.clientWidth,h=54;if(!w)return;m.width=Ma
   x.globalAlpha=1;
   $("#p8").innerHTML=`<div class="row" style="grid-template-columns:auto 1fr;gap:14px;height:auto;margin-bottom:8px"><span class="big">${cnt[B-1]}</span><span class="foot" style="margin:0">this minute<br>${cnt.reduce((a,b)=>a+b,0)} in 48 min${f?` · <span class="rd">${f} err</span>`:""}</span></div>`}
 
+// ---------- turn state: is Claude working, or waiting on the operator? ----------
+// a turn ends on the reply that closes it (fin); a question or plan awaiting approval is "ask";
+// a turn with nothing new for 10 minutes is "idle" (a long tool, or a session that stopped)
+function turnState(){let last=null,ask=null,start=null;
+  for(let j=E.length-1,n=0;j>=0&&n<600;j--,n++){const e=E[j];if(e.sa!=null)continue;last=last||e;
+    if(!ask&&e.k==="tc"&&e.cat==="ask"&&e.ok===undefined)ask=e;if(e.k==="u"&&!e.fin){start=e;break}}
+  if(!last)return null;
+  if(ask)return{s:"ask",t:tms(ask)};if(last.fin)return{s:"wait",t:tms(last)};
+  const lt=tms(E[E.length-1]);if(Date.now()-lt>600000)return{s:"idle",t:lt};
+  return{s:"work",t:tms(start||E[0])}}
+let stSig="";
+function statusUI(){const t=session?.title||"",live=mode==="live",ts=live?turnState():null,el=$("#st");TS=ts;
+  const cls=ts?ts.s:"",txt=ts?`<i></i>${STATE[ts.s]} · ${ago(Date.now()-ts.t)}`:live?"":`replay · ${ci()+1}/${E.length}`;
+  const sig=cls+txt;if(sig!==stSig){stSig=sig;el.className=cls;el.innerHTML=txt;$("#prompt").className=live&&cls==="work"?"work":""}
+  const mark={work:"●",wait:"○",ask:"?",idle:"·"}[cls];
+  const title=(mark?`${mark} ${STATE[cls]} — `:"")+(t||"Agent Brain");if(document.title!==title)document.title=title}
+setInterval(statusUI,1000);
+
 // ---------- playback ----------
 function refresh(){rebuild();drawTL();panelsSoon()}
-function manual(j){if(!E.length)return;mode="replay";playing=false;clearTimeout(tm);cur=Math.max(0,Math.min(E.length-1,j));refresh()}
+function manual(j){if(!E.length)return;mode="replay";playing=false;clearTimeout(tm);cur=Math.max(0,Math.min(E.length-1,j));refresh();kick(0)}
 function goLive(){mode="live";playing=false;clearTimeout(tm);cur=E.length-1;refresh()}
 function play(){if(playing){playing=false;clearTimeout(tm);refresh();return}
   if(mode==="live"||cur>=E.length-1)cur=Math.max(0,E.length-1-200);mode="replay";playing=true;tick()}
 function tick(){clearTimeout(tm);if(!playing)return;if(cur>=E.length-1){playing=false;refresh();return}
-  cur++;refresh();if(scene)for(const x of scene.links)if(x.cur)spawn(x,8,true);tm=setTimeout(tick,900/speed)}
+  cur++;refresh();if(scene)for(const x of scene.links)if(x.cur)spawn(x,10,true);kick(1);tm=setTimeout(tick,900/speed)}
 $("#prev").onclick=()=>manual(ci()-1);$("#next").onclick=()=>manual(ci()+1);$("#play").onclick=play;$("#live").onclick=goLive;
 $("#spd").onclick=()=>{speed=speed>=8?1:speed*2;panelsSoon()};
 document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey)return;
@@ -406,11 +524,12 @@ document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey)re
 function linkUI(){const live=link==="sse"||(link==="db"&&Date.now()-lastSync<600000);
   $("#ldot").className=live?"live":"";$("#ltxt").textContent=link==="sse"?"live · streaming":link==="db"?(live?"live link":"link idle"):link==="pending"?"linking…":"snapshot"}
 function ingest(list,reset){
-  if(reset){by.clear();E=[];parts=[];introT0=-1;fadeT0=0;scene=null}
+  if(reset){by.clear();E=[];parts=[];rings=[];seen.clear();introT0=-1;fadeT0=0;scene=null;kick(3)}
   const fresh=merge(list);buildTL();
   if(mode==="live")cur=E.length-1;
   rebuild();drawTL();panelsSoon();
-  if(!reset&&fresh.length&&mode==="live"&&scene){lastNew=performance.now();const ids=new Set(fresh.map(e=>e.i));for(const l of scene.links)if(ids.has(E[l.j]?.i))spawn(l,l.cur?14:6,true)}
+  if(reset)vaultSoon(150);else if(fresh.length){vaultSoon(3000);if(mode==="live")vaultEvents(fresh)}
+  if(!reset&&fresh.length&&mode==="live"&&scene){lastNew=performance.now();const ids=new Set(fresh.map(e=>e.i));for(const l of scene.links)if(ids.has(E[l.j]?.i))spawn(l,l.cur?18:8,true);kick(fresh.length)}
 }
 let es=null,pin=new URLSearchParams(location.search).get("session");
 const LOCAL=/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
@@ -435,24 +554,122 @@ function fleetStart(){const fs=new EventSource("/fleet");
   fs.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch(_){return}const now=Date.now();
     for(const c of d.sessions||[]){const k=JSON.stringify(c.last)+c.calls;if(lastKey[c.id]!==undefined&&lastKey[c.id]!==k)pingAt[c.id]=now;lastKey[c.id]=k}
     renderTabs(d)}}
-function renderTabs(d){const now=Date.now(),list=d.sessions||[],fol=list.find(c=>c.id===d.following),busy=c=>now/1000-c.active<15;
-  const items=[{id:"",a:`auto · ${list.filter(busy).length}/${list.length} working`,b:fol?fol.title:"waiting",busy:!!(fol&&busy(fol)),sel:!pin,ping:false,tip:"Follow the most recently active session"}]
-    .concat(list.map((c,k)=>({id:c.id,a:`${String(k+1).padStart(2,"0")} · ${c.project||"session"}`,b:c.title,busy:busy(c),sel:pin===c.id,ping:now-(pingAt[c.id]||0)<1200,
-      tip:[c.title,c.project,c.branch,`${fmt(c.ctx||0)} ctx · ${c.calls|0} calls`].filter(Boolean).join(" · ")})));
+// dot: gold while working and recently active, a ring once it is the operator's turn, white while it asks something
+function renderTabs(d){const now=Date.now(),list=d.sessions||[],fol=list.find(c=>c.id===d.following);
+  const dot=c=>c.state==="ask"?"ask":c.state==="wait"?"wait":now/1000-c.active<15?"busy":"";
+  const needs=c=>c.state==="ask"||(c.state==="wait"&&now/1000-c.active<1800);
+  const nw=list.filter(c=>dot(c)==="busy").length,ny=list.filter(needs).length;
+  const items=[{id:"",a:`auto · ${nw} working`+(ny?` · ${ny} need you`:""),b:fol?fol.title:"waiting",dot:fol?dot(fol):"",sel:!pin,ping:false,tip:"Follow the most recently active session"}]
+    .concat(list.map((c,k)=>({id:c.id,a:`${String(k+1).padStart(2,"0")} · ${c.project||"session"}`,b:c.title,dot:dot(c),sel:pin===c.id,ping:now-(pingAt[c.id]||0)<1200,
+      tip:[c.title,c.project,c.branch,STATE[c.state],`${fmt(c.ctx||0)} ctx · ${c.calls|0} calls`].filter(Boolean).join(" · ")})));
   const sig=JSON.stringify(items);if(sig===fleetSig)return;fleetSig=sig;
-  $("#tabs").innerHTML=items.map(t=>`<button class="tab ${t.sel?"sel":""} ${t.ping?"ping":""}" data-id="${esc(t.id)}" title="${esc(t.tip)}"><span class="a">${esc(t.a)}<i class="${t.busy?"busy":""}"></i></span><span class="b">${esc(t.b)}</span></button>`).join("")}
+  $("#tabs").innerHTML=items.map(t=>`<button class="tab ${t.sel?"sel":""} ${t.ping?"ping":""}" data-id="${esc(t.id)}" title="${esc(t.tip)}"><span class="a">${esc(t.a)}<i class="${t.dot}"></i></span><span class="b">${esc(t.b)}</span></button>`).join("")}
 $("#tabs").addEventListener("click",ev=>{const t=ev.target.closest("[data-id]");if(!t)return;const id=t.dataset.id||null;if(id===pin)return;
   pin=id;history.replaceState(null,"",pin?"?session="+encodeURIComponent(pin):location.pathname);fleetSig="";connect()});
 
 // the gold callout types itself out when the step changes
 let typeTm=0,typed="";
 function typeCall(t){const el=$("#call");if(t===typed)return;typed=t;clearInterval(typeTm);
+  if(!RM&&t){el.classList.remove("gl");void el.offsetWidth;el.classList.add("gl")}
   if(RM||!t){el.textContent=t;return}const step=Math.max(1,Math.ceil(t.length/14));let i=0;
   typeTm=setInterval(()=>{i=Math.min(t.length,i+step);el.textContent=t.slice(0,i)+(i<t.length?"▌":"");if(i>=t.length)clearInterval(typeTm)},18)}
 $("#p2").addEventListener("click",ev=>{const r=ev.target.closest("[data-j]");if(r)manual(+r.dataset.j)});
 // film grain: one small noise tile, generated once
 {const n=document.createElement("canvas");n.width=n.height=160;const x=n.getContext("2d"),d=x.createImageData(160,160);
   for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}x.putImageData(d,0,0);$("#grain").style.backgroundImage=`url(${n.toDataURL()})`}
+// ---------- vault memory: Obsidian notes related to this session, drawn as a living constellation ----------
+// the session is the star in the middle; related notes orbit closer the stronger the match, notes it
+// touched glow gold, wikilinks are the threads between them. A note flares when a new step mentions it.
+const vsec=$("#vault"),vc=$("#vc"),vg=vc.getContext("2d");
+let VN=[],VE=[],vSid=null,vTimer=0,vDue=0,vHov=null,vSparks=[],vSparkAcc=0;
+function vaultSoon(ms){if(!LOCAL)return;const due=performance.now()+ms;if(vTimer&&vDue<=due)return;clearTimeout(vTimer);vDue=due;vTimer=setTimeout(fetchVault,ms)}
+async function fetchVault(){vTimer=0;vaultSoon(20000);
+  let d;try{d=await (await fetch("/vault?session="+encodeURIComponent(session?.id||""),{cache:"no-store"})).json()}catch(_){return}
+  vsec.hidden=!(Array.isArray(d.vaults)&&d.vaults.length);if(vsec.hidden){VN=[];return}
+  const old=new Map(VN.map(n=>[n.path,n])),fresh=d.session!==vSid,t0=performance.now();vSid=d.session;
+  VN=(Array.isArray(d.nodes)?d.nodes:[]).map((n,k)=>{const o=fresh?null:old.get(n.path),a=Math.random()*6.283,r=20+Math.random()*40;
+    return Object.assign(o||{x:Math.cos(a)*r,y:Math.sin(a)*r,vx:0,vy:0,flare:fresh?0:.9,born:t0+k*45},
+      {title:String(n.title||""),vault:String(n.vault||""),rel:String(n.rel||""),path:String(n.path||""),score:Math.max(0,Math.min(1,+n.score||0)),
+       keys:(Array.isArray(n.keys)?n.keys:[]).map(String).filter(k=>/^[a-z0-9]+$/.test(k)),touched:n.touched|0,deg:n.deg|0,
+       tags:(Array.isArray(n.tags)?n.tags:[]).map(String),kind:n.kind==="ctx"?"ctx":"rel",age:+n.age||0,dormant:!!d.dormant})});
+  VE=(Array.isArray(d.edges)?d.edges:[]).filter(e=>Array.isArray(e)&&VN[e[0]]&&VN[e[1]]);
+  const v=d.vaults,notes=v.reduce((a,x)=>a+(x.notes|0),0),links=v.reduce((a,x)=>a+(x.links|0),0);
+  $("#vmeta").textContent=(d.home&&d.home.length?`home vault ${clip(String(d.home[0]),20)}`:`${v.length} vault${v.length>1?"s":""} · no home vault`)+` · ${notes} notes · ${links} links`;
+  const rel=VN.filter(n=>n.kind==="rel"&&!n.dormant).length,tch=VN.filter(n=>n.touched).length;
+  $("#vfoot").textContent=d.dormant?"nothing in your vaults matches this session · showing the most connected notes":
+    `${rel} related · ${tch} touched`+(Array.isArray(d.terms)&&d.terms.length?` · about ${d.terms.slice(0,5).map(String).join(" · ")}`:"")+" · click a note to open it in obsidian";
+  startLoop()}
+// a new step that mentions a note (its path, its name or a word it matched on) makes it flare
+function vaultEvents(list){if(!VN.length)return;
+  for(const e of list){const t=((e.tg||"")+" "+(e.x||"")).toLowerCase();if(!t.trim())continue;
+    for(const n of VN){const stem=n.rel.toLowerCase().replace(/\.md$/,"");
+      if((stem&&t.includes(stem))||(n.title.length>=5&&t.includes(n.title.toLowerCase()))||n.keys.some(k=>new RegExp("\\b"+k+"\\b").test(t))){
+        n.flare=1;for(let q=0;q<2;q++)vSparks.push({a:null,b:n,t:-q*.15,v:1.3+Math.random()*.5,hot:true})}}}
+  if(vSparks.length>120)vSparks.splice(0,vSparks.length-120)}
+function drawVault(now,dt,tint){if(vsec.hidden||!VN.length)return;
+  const w=vc.clientWidth,h=vc.clientHeight;if(!w||!h)return;
+  if(vc.width!==Math.round(w*DPR)||vc.height!==Math.round(h*DPR)){vc.width=Math.round(w*DPR);vc.height=Math.round(h*DPR)}
+  const cx=w/2,cy=h/2+4,sx=Math.min(w*.44,h*2.8),sy=h*.37,k=Math.min(2,dt*60),hot=n=>n===vHov||n.flare>.25;
+  // physics: each note is pulled to its orbit, pushed off its neighbours, held by its links, and drifts round
+  for(const n of VN){const nx=n.x/sx,ny=n.y/sy,r=Math.hypot(nx,ny)||1e-3,rt=n.kind==="ctx"?.95:n.dormant?.45+((n.deg*7)%10)/22:.26+(1-n.score)*.6;
+    const f=(rt-r)*.03*k;n.vx+=nx/r*f*sx;n.vy+=ny/r*f*sy;const o=(.05+energy*.08)*k*(n.kind==="ctx"?.6:1);n.vx+=-ny/r*o;n.vy+=nx/r*o*(sy/sx)}
+  for(let i=0;i<VN.length;i++)for(let j=i+1;j<VN.length;j++){const a=VN[i],b=VN[j],dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy+4;if(d2>4900)continue;
+    const d=Math.sqrt(d2),f=Math.min(2,140/d2)*k;a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f}
+  for(const[i,j]of VE){const a=VN[i],b=VN[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,f=(d-90)*.0003*k;a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f}
+  const damp=Math.pow(.84,k);
+  for(const n of VN){n.vx*=damp;n.vy*=damp;const sp=Math.hypot(n.vx,n.vy);if(sp>4){n.vx*=4/sp;n.vy*=4/sp}n.x+=n.vx*k;n.y+=n.vy*k;n.flare*=Math.pow(.5,dt/.9)}
+  const X=n=>cx+n.x,Y=n=>cy+n.y,g2=vg;g2.setTransform(DPR,0,0,DPR,0,0);g2.clearRect(0,0,w,h);
+  // orbits
+  g2.lineWidth=.7;g2.setLineDash([2,7]);g2.lineDashOffset=-now/90;
+  for(const r of[.26,.58,.95]){g2.globalAlpha=.11;g2.strokeStyle=rgba(tint,1);g2.beginPath();g2.ellipse(cx,cy,r*sx,r*sy,0,0,7);g2.stroke()}
+  g2.setLineDash([]);g2.globalCompositeOperation="lighter";
+  // threads from the session star, and wikilinks between notes
+  for(const n of VN){if(n.kind!=="rel"||n.dormant)continue;g2.globalAlpha=.04+.16*n.score+.4*n.flare;g2.strokeStyle=rgba(tint,1);g2.lineWidth=.6;
+    g2.beginPath();g2.moveTo(cx,cy);g2.lineTo(X(n),Y(n));g2.stroke()}
+  for(const[i,j]of VE){const a=VN[i],b=VN[j],lit=hot(a)||hot(b);g2.globalAlpha=lit?.5:a.kind==="ctx"||b.kind==="ctx"?.07:.13;
+    g2.strokeStyle=lit?"#ffe2a8":"#c98a5a";g2.lineWidth=lit?.9:.6;g2.beginPath();g2.moveTo(X(a),Y(a));
+    const mx=(X(a)+X(b))/2,my=(Y(a)+Y(b))/2,bend=.12;g2.quadraticCurveTo(mx+(cy-my)*bend,my+(mx-cx)*bend,X(b),Y(b));g2.stroke()}
+  // sparks: signals running along the links, more while the session is busy
+  vSparkAcc+=dt*(.8+energy*4);
+  while(vSparkAcc>=1){vSparkAcc--;if(!VE.length||vSparks.length>120)break;const[i,j]=VE[Math.floor(Math.random()*VE.length)];
+    const fw=Math.random()<.5;vSparks.push({a:VN[fw?i:j],b:VN[fw?j:i],t:0,v:.35+Math.random()*.5})}
+  for(let q=vSparks.length-1;q>=0;q--){const s=vSparks[q];s.t+=s.v*dt;if(s.t>=1){if(s.hot)s.b.flare=Math.max(s.b.flare,.8);vSparks.splice(q,1);continue}if(s.t<0)continue;
+    const ax=s.a?X(s.a):cx,ay=s.a?Y(s.a):cy,bx=X(s.b),by=Y(s.b),e=s.t*s.t*(3-2*s.t);let px,py;
+    if(s.a){const mx=(ax+bx)/2,my=(ay+by)/2,qx=mx+(cy-my)*.12,qy=my+(mx-cx)*.12,u=1-e;px=u*u*ax+2*u*e*qx+e*e*bx;py=u*u*ay+2*u*e*qy+e*e*by}else{px=ax+(bx-ax)*e;py=ay+(by-ay)*e}
+    g2.globalAlpha=s.hot?1:.55;g2.fillStyle=s.hot?"#fff4dc":"#e8c48a";g2.fillRect(px-1,py-1,s.hot?2.4:1.6,s.hot?2.4:1.6)}
+  // notes
+  for(const n of VN){const b=Math.min(1,Math.max(0,(now-(n.born||0))/500)),x=X(n),y=Y(n);if(b<=0)continue;
+    const rad=(n.kind==="ctx"?1.4+Math.min(1.6,n.deg/80):n.dormant?1.8+Math.min(2.5,n.deg/60):2+n.score*4.2+(n.touched?1.5:0))*(1-(1-b)**3);
+    if(n.flare>.02||n.touched){const gr=g2.createRadialGradient(x,y,0,x,y,rad*(4+8*n.flare));gr.addColorStop(0,n.touched?"rgba(255,226,168,.5)":rgba(tint,.55*n.flare));gr.addColorStop(1,"rgba(0,0,0,0)");
+      g2.globalAlpha=Math.min(1,.4+n.flare);g2.fillStyle=gr;g2.beginPath();g2.arc(x,y,rad*(4+8*n.flare),0,7);g2.fill()}
+    g2.globalAlpha=n.kind==="ctx"?.5:1;g2.fillStyle=n.touched?"#ffe2a8":n.flare>.3?"#fff4dc":n.kind==="ctx"?"#6b5d4e":n.dormant?"#a3907a":"#c98a5a";
+    g2.beginPath();g2.arc(x,y,rad,0,7);g2.fill();
+    if(n.touched&&!RM){const rot=now/700;g2.strokeStyle="#ffe2a8";g2.lineWidth=.8;g2.globalAlpha=.8;for(let q=0;q<3;q++){g2.beginPath();g2.arc(x,y,rad+4,rot+q*2.094,rot+q*2.094+1.2);g2.stroke()}}}
+  g2.globalCompositeOperation="source-over";
+  // labels for the strongest notes, the touched ones, and whatever is lit or hovered
+  const strong=new Set(VN.filter(n=>n.kind==="rel").sort((a,b)=>(b.touched-a.touched)||(b.score-a.score)||(b.deg-a.deg)).slice(0,w<700?4:9));
+  g2.font=`9.5px ${MONO}`;g2.textBaseline="middle";
+  for(const n of VN){if(!(strong.has(n)||hot(n)))continue;const x=X(n),y=Y(n),left=x<cx;g2.textAlign=left?"right":"left";
+    g2.globalAlpha=n===vHov||n.touched||n.flare>.3?1:.62;g2.fillStyle=n.touched||n.flare>.3||n===vHov?"#ffe2a8":"#a3907a";
+    g2.fillText(clip(n.title,28),x+(left?-9:9),y)}
+  // the session star
+  const pul=RM?0:(Math.sin(now/(curState()==="work"?300:1400))+1)/2,sr=14+pul*6+energy*6,gr=g2.createRadialGradient(cx,cy,0,cx,cy,sr);
+  gr.addColorStop(0,rgba(tint,.75));gr.addColorStop(1,rgba(tint,0));g2.globalAlpha=1;g2.fillStyle=gr;g2.beginPath();g2.arc(cx,cy,sr,0,7);g2.fill();
+  g2.fillStyle="#fff4dc";g2.beginPath();g2.arc(cx,cy,3.2,0,7);g2.fill();
+  g2.textAlign="center";g2.globalAlpha=.45;g2.fillStyle=rgba(tint,1);g2.fillText(clip(session?.title||"session",34),cx,cy+22);g2.globalAlpha=1}
+// hover a note for its details; click to open it in Obsidian
+function vHit(x,y){const w=vc.clientWidth,h=vc.clientHeight,cx=w/2,cy=h/2+4;let best=null,bd=196;
+  for(const n of VN){const d=(cx+n.x-x)**2+(cy+n.y-y)**2;if(d<bd){bd=d;best=n}}return best}
+vc.addEventListener("mousemove",ev=>{const r=vc.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top,n=vHit(x,y),el=$("#vcard");
+  vc.style.cursor=n?"pointer":"crosshair";if(n!==vHov){vHov=n;if(n){const ag=n.age<3600?"this hour":n.age<86400?Math.round(n.age/3600)+"h ago":Math.round(n.age/86400)+"d ago";
+      el.innerHTML=`<div class="t">${esc(n.title)}</div><div class="r">${esc(n.vault)} / ${esc(n.rel)}</div>
+        <div class="m">${n.touched?`<span class="au">touched ${n.touched}×</span> · `:""}${n.keys.length?"matched "+esc(n.keys.join(", "))+" · ":n.kind==="ctx"?"linked from the related notes · ":""}${n.deg} links · edited ${ag}</div>
+        ${n.tags.length?`<div class="m">${n.tags.map(t=>"#"+esc(t)).join(" ")}</div>`:""}<div class="m">click to open in obsidian</div>`}}
+  if(!n){el.classList.remove("on");return}const cw=el.offsetWidth||240,ch=el.offsetHeight||60;
+  el.style.left=Math.min(r.width-cw-10,x+16)+"px";el.style.top=Math.max(8,Math.min(r.height-ch-8,y+12))+"px";el.classList.add("on");startLoop()});
+vc.addEventListener("mouseleave",()=>{vHov=null;$("#vcard").classList.remove("on");vc.style.cursor="crosshair"});
+vc.addEventListener("click",ev=>{const r=vc.getBoundingClientRect(),n=vHit(ev.clientX-r.left,ev.clientY-r.top);if(!n||!n.path)return;
+  n.flare=1;const a=document.createElement("a");a.href="obsidian://open?path="+encodeURIComponent(n.path);a.click()});
 // ---------- boot ----------
 new ResizeObserver(()=>size()).observe($("#stage"));
 new ResizeObserver(()=>panelsSoon()).observe($("#grid"));

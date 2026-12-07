@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import brain_trace as bt  # noqa: E402
+import vault as vt  # noqa: E402
 
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8932
 SWITCH_AFTER = float(os.environ.get("AGENT_BRAIN_SWITCH_AFTER", "20"))
@@ -91,6 +92,29 @@ class Hub:
 
 
 hub = Hub()
+library = vt.Library()
+pinned = {}  # path -> Session, for /vault on sessions the watcher does not hold
+
+
+def session_by_id(sid):
+    """The live Session for an id: the followed one, a fleet one, or one read just for this."""
+    cur = hub.cur
+    if cur and (not sid or cur.info()["id"] == sid):
+        return cur
+    for s in list(hub.cache.values()):
+        if s.info()["id"] == sid:
+            s.poll()
+            return s
+    path = find_session(sid)
+    if not path:
+        return None
+    s = pinned.get(path)
+    if not s:
+        if len(pinned) >= 4:
+            pinned.pop(next(iter(pinned)))
+        s = pinned[path] = bt.Session(path)
+    s.poll()
+    return s
 
 
 def watcher():
@@ -145,6 +169,9 @@ class H(BaseHTTPRequestHandler):
             rows = sorted(((bt.activity(p), p) for p in bt.sessions()), reverse=True)[:30]
             out = [{"id": os.path.basename(p)[:-6], "project": os.path.basename(os.path.dirname(p)), "active": a} for a, p in rows]
             return self.send(200, "application/json", json.dumps(out).encode())
+        if u.path == "/vault":
+            body = library.for_session(session_by_id((q.get("session") or [""])[0]))
+            return self.send(200, "application/json", body)
         if u.path == "/fleet":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")

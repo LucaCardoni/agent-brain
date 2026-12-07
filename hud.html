@@ -37,10 +37,18 @@ button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
 .ov{position:absolute;font-size:9.5px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase;pointer-events:none;white-space:nowrap}
 #ovl{top:10px;left:18px}#ovr{top:10px;right:18px;text-align:right}
-#ovb{bottom:34px;left:18px;text-transform:none;letter-spacing:.02em;max-width:40vw;overflow:hidden;text-overflow:ellipsis}
+#ovb{bottom:34px;left:18px;text-transform:none;letter-spacing:.02em;max-width:calc(50vw - 320px);overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1180px){#ovb{display:none}}
 #call{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);border:1px solid var(--au);background:#0a0806e6;padding:5px 12px;font-size:12px;color:var(--au);letter-spacing:.03em;white-space:nowrap;max-width:min(560px,70vw);overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 0 0 3px #0a0806}
 #call.er{border-color:var(--rd);color:var(--rd)}
 #call:empty{display:none}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 52%,transparent 55%,#070605d0 100%)}
+#grain{position:absolute;inset:0;pointer-events:none;opacity:.045}
+#card{position:absolute;z-index:3;pointer-events:none;min-width:190px;max-width:340px;background:#0a0806f2;border:1px solid var(--ln2);border-left:2px solid var(--au);padding:7px 10px 8px;font-size:10.5px;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+#card.on{opacity:1;transform:none}
+#card .t{color:var(--au);font-weight:600;letter-spacing:.03em;margin-bottom:2px}#card .r{color:var(--tx);overflow-wrap:anywhere}
+#card .m{color:var(--dim);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;margin-top:5px}
+.q{cursor:pointer}.q:hover{color:var(--tx);background:#f0b44a0d}
 #tl{position:absolute;left:0;right:0;bottom:0;height:20px;width:100%;cursor:pointer}
 /* prompt line */
 #prompt{display:flex;align-items:center;gap:14px;padding:9px 18px;border-bottom:1px solid var(--ln);font-size:12.5px}
@@ -84,10 +92,12 @@ button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer
 <nav id="tabs"></nav>
 <main id="stage">
   <canvas id="cv" aria-label="Trace of tool calls: inputs on the left, steps on the center spine, outputs on the right"></canvas>
+  <div id="vig"></div><div id="grain"></div>
   <div class="ov" id="ovl">trace</div><div class="ov" id="ovr">ctx —</div>
   <div class="ov" id="ovb"></div>
   <div id="call"></div>
   <canvas id="tl" aria-label="Timeline: click to jump"></canvas>
+  <div id="card"></div>
 </main>
 <div id="prompt"><span class="p1">claude</span><span class="p2" id="ptitle"># —</span>
   <div id="ctl"><button id="prev" title="Previous event (←)">◂</button><button id="next" title="Next event (→)">▸</button><button id="play" title="Replay (space)">replay</button><button id="spd" title="Replay speed">2×</button><button id="live" class="on" title="Follow live (L)">live</button></div></div>
@@ -129,10 +139,13 @@ merge(SNAP.ev||[]);cur=E.length-1;
 const ci=()=>mode==="live"?E.length-1:cur;
 
 // ---------- canvas stage: inputs -> spine of steps -> outputs ----------
-const cv=$("#cv"),g=cv.getContext("2d"),cache=document.createElement("canvas"),cg=cache.getContext("2d");
-let W=0,H=0,DPR=1,scene=null,raf=0,parts=[],dust=[];
+const cv=$("#cv"),g=cv.getContext("2d"),mk=()=>document.createElement("canvas");
+const cache=mk(),cg=cache.getContext("2d"),prevC=mk(),pg=prevC.getContext("2d"),bloom=mk(),bg=bloom.getContext("2d");
+const FILTER="filter" in CanvasRenderingContext2D.prototype;
+let W=0,H=0,DPR=1,scene=null,raf=0,parts=[],dust=[],fadeT0=0,fadeMs=260,introT0=-1,hov=null;
 function size(){const r=cv.getBoundingClientRect();DPR=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;
-  for(const c of [cv,cache]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR)}
+  for(const c of [cv,cache,prevC]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR)}
+  bloom.width=Math.max(1,Math.round(W/2));bloom.height=Math.max(1,Math.round(H/2));fadeT0=0;
   dust=Array.from({length:Math.round(W*H/9000)},()=>({x:Math.random()*W,y:Math.random()*H,v:.05+Math.random()*.12,a:.08+Math.random()*.22}));
   rebuild();drawTL()}
 function ends(e){
@@ -167,9 +180,11 @@ function rebuild(){
   nodes.forEach((n,k)=>{if(!n.end)return;const lab=(n.end.s==="L"?Ls:Rs).get(n.end.key);if(!lab)return;
     const isCur=n.j===c;if(isCur)lab.cur=true;
     const L=n.end.s==="L"?{x0:lx,y0:lab.y,x1:sx-4,y1:n.y}:{x0:sx+4,y0:n.y,x1:rx,y1:lab.y};
-    L.c1x=L.x0+(L.x1-L.x0)*.5;L.c2x=L.x1-(L.x1-L.x0)*.42;L.col=col(n.e);L.cur=isCur;L.age=n.age;L.j=n.j;links.push(L)});
-  scene={c,nodes,links,Ls,Rs,lx,rx,sx,top,bot,mid,gap,font,narrow,M};
-  paint();startLoop();
+    L.c1x=L.x0+(L.x1-L.x0)*.5;L.c2x=L.x1-(L.x1-L.x0)*.42;L.col=col(n.e);L.cur=isCur;L.age=n.age;L.j=n.j;L.key=n.end.key;L.s=n.end.s;links.push(L)});
+  // crossfade from the previous picture when the step changes (not on the first paint or a resize)
+  if(scene&&scene.c!==c){pg.setTransform(1,0,0,1,0,0);pg.clearRect(0,0,prevC.width,prevC.height);pg.drawImage(cache,0,0);fadeT0=performance.now();fadeMs=playing?Math.min(260,900/speed*.7):260}
+  scene={c,nodes,links,Ls,Rs,lx,rx,sx,top,bot,mid,gap,font,narrow,M,cy};
+  paint();if(mouse)hoverAt(mouse.x,mouse.y);startLoop();
 }
 function paint(){
   const s=scene,x=cg;x.setTransform(DPR,0,0,DPR,0,0);x.clearRect(0,0,W,H);
@@ -179,8 +194,13 @@ function paint(){
   for(let k=0;k<s.M;k++){const y=s.top+(k+.5)*s.gap,d=Math.abs(y-s.mid)/(s.bot-s.top),w=18+d*150;
     x.globalAlpha=.05;x.beginPath();x.moveTo(s.sx,y);x.bezierCurveTo(s.sx-w*.5,y-3,s.sx-w,y-14,s.sx-w*1.2,y-26);x.moveTo(s.sx,y);x.bezierCurveTo(s.sx+w*.5,y-3,s.sx+w,y-14,s.sx+w*1.2,y-26);x.stroke();
     x.globalAlpha=.32;x.beginPath();x.moveTo(s.sx-8,y-4);x.lineTo(s.sx,y+1);x.lineTo(s.sx+8,y-4);x.stroke()}
+  // envelope: a field of faint copper fibers from edge to edge, pinched through the current step
+  x.globalCompositeOperation="lighter";x.lineWidth=.6;
+  const wy=s.cy,NE=s.narrow?60:150,span=s.bot-s.top+80;
+  for(let k=0;k<NE;k++){const f=k/(NE-1),yL=s.top-40+f*span,yR=s.top-40+((f*7.31+.13)%1)*span,o=(f-.5)*18;
+    x.globalAlpha=.03+.05*Math.sin(f*Math.PI);x.strokeStyle=k%3?"#c98a5a":"#e8c48a";
+    x.beginPath();x.moveTo(-10,yL);x.bezierCurveTo(W*.24,yL,s.sx-W*.13,wy+o,s.sx,wy+o*.3);x.bezierCurveTo(s.sx+W*.13,wy-o*.4,W*.76,yR,W+10,yR);x.stroke()}
   // fiber bundles: each link is a few strands that meet at both ends and fan out in the middle
-  x.globalCompositeOperation="lighter";
   for(const l of s.links){const n=l.cur?11:5,spread=l.cur?3.4:2.2,base=l.cur?.26:.035+.11*(1-l.age);
     x.strokeStyle=l.cur?"#ffe2a8":l.col;x.lineWidth=l.cur?.8:.55;
     for(let k=0;k<n;k++){const o=(k-(n-1)/2)*spread;x.globalAlpha=base*(1-Math.abs(k-(n-1)/2)/n*.9);
@@ -195,6 +215,10 @@ function paint(){
   const cn=s.nodes.find(n=>n.j===s.c);
   if(cn){const gr=x.createLinearGradient(s.sx-W*.32,0,s.sx+W*.32,0);gr.addColorStop(0,"#f0b44a00");gr.addColorStop(.5,"#f0b44a55");gr.addColorStop(1,"#f0b44a00");
     x.globalAlpha=1;x.strokeStyle=gr;x.lineWidth=.8;x.beginPath();x.moveTo(s.sx-W*.32,cn.y);x.lineTo(s.sx+W*.32,cn.y);x.stroke()}
+  // glow: a blurred half-size copy of the fibers added back on top (once per step, not per frame)
+  if(FILTER&&!s.narrow){bg.setTransform(1,0,0,1,0,0);bg.clearRect(0,0,bloom.width,bloom.height);bg.filter="blur(5px)";bg.drawImage(cache,0,0,bloom.width,bloom.height);bg.filter="none";
+    x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation="lighter";x.globalAlpha=.75;x.drawImage(bloom,0,0,cache.width,cache.height);
+    x.globalCompositeOperation="source-over";x.setTransform(DPR,0,0,DPR,0,0)}
   // labels
   x.font=`${s.font}px ${MONO}`;x.textBaseline="middle";const cw=s.font*.62;
   const lab=(v,isL)=>{const ax=isL?s.lx:s.rx,avail=isL?ax-26:W-ax-26,t=clip(v.key,Math.max(4,Math.floor(avail/cw)));
@@ -219,25 +243,60 @@ function frame(now){
   if(now-lastNew>15000&&!playing&&now-lastF<32){raf=requestAnimationFrame(frame);return}
   const dt=Math.min(.05,(now-(lastF||now))/1000);lastF=now;
   if(!fpsT)fpsT=now;fpsN++;if(now-fpsT>=1000){$("#fps").textContent=Math.round(fpsN*1000/(now-fpsT));fpsN=0;fpsT=now}
-  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);g.drawImage(cache,0,0);g.setTransform(DPR,0,0,DPR,0,0);
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);g.save();
+  // reveal: on load (and on a session switch) the picture opens outward from the spine
+  if(introT0<0)introT0=now;const ip=RM?1:Math.min(1,(now-introT0)/1300),ie=1-(1-ip)**3;
+  if(ip<1){g.beginPath();g.rect((scene.sx-ie*W*.55)*DPR,0,ie*W*1.1*DPR,cv.height);g.clip()}
+  const fp=RM||!fadeT0?1:Math.min(1,(now-fadeT0)/fadeMs);
+  if(fp<1){g.globalAlpha=1-fp;g.drawImage(prevC,0,0);g.globalAlpha=fp}
+  g.drawImage(cache,0,0);g.globalAlpha=1;g.setTransform(DPR,0,0,DPR,0,0);
+  // hovered step or label: light up its bundles
+  if(hov&&hov.links.length){g.globalCompositeOperation="lighter";g.strokeStyle="#ffe2a8";g.lineWidth=.8;
+    for(const l of hov.links)for(let k=0;k<7;k++){const o=(k-3)*2.6;g.globalAlpha=.16*(1-Math.abs(k-3)/4);g.beginPath();g.moveTo(l.x0,l.y0);g.bezierCurveTo(l.c1x,l.y0+o*4,l.c2x,l.y1+o*4,l.x1,l.y1);g.stroke()}
+    g.globalCompositeOperation="source-over";g.globalAlpha=1}
   g.fillStyle="#d8b98c";for(const d of dust){d.y-=d.v;if(d.y<0){d.y=H;d.x=Math.random()*W}g.globalAlpha=d.a;g.fillRect(d.x,d.y,1,1)}
-  const curL=scene.links.filter(l=>l.cur);stream+=dt;if(curL.length&&stream>.09){stream=0;spawn(curL[Math.floor(Math.random()*curL.length)],1,false)}
+  // a steady stream only while the current step is a tool call that is still running (live, started under 30 min ago);
+  // finished steps and messages get one burst when they arrive, nothing after
+  const cn=scene.nodes.find(n=>n.j===scene.c),running=!!cn&&mode==="live"&&cn.e.k==="tc"&&cn.e.ok===undefined&&Date.now()-tms(cn.e)<1800000;
+  if(running){const curL=scene.links.filter(l=>l.cur);stream+=dt;if(curL.length&&stream>.09){stream=0;spawn(curL[Math.floor(Math.random()*curL.length)],1,false)}}
   g.globalCompositeOperation="lighter";
   for(let k=parts.length-1;k>=0;k--){const p=parts[k];p.t+=p.v*dt;if(p.t>=1){parts.splice(k,1);continue}if(p.t<0)continue;
     const e=p.t*p.t*(3-2*p.t),o=p.o*Math.sin(Math.PI*e);
     for(let q=0;q<3;q++){const[x,y]=bez(p.l,Math.max(0,e-q*.012),o/4);g.globalAlpha=p.a*(1-q*.32);g.fillStyle=q?p.l.col:"#fff4dc";g.fillRect(x-(q?.6:1),y-(q?.6:1),q?1.2:2,q?1.2:2)}}
   g.globalCompositeOperation="source-over";
-  const cn=scene.nodes.find(n=>n.j===scene.c);
-  if(cn){const pul=RM?0:(Math.sin(now/420)+1)/2,r=16+pul*8,gr=g.createRadialGradient(scene.sx,cn.y,0,scene.sx,cn.y,r),er=cn.e.ok===false;
+  if(cn){const pul=RM||!running?0:(Math.sin(now/420)+1)/2,r=16+pul*8,gr=g.createRadialGradient(scene.sx,cn.y,0,scene.sx,cn.y,r),er=cn.e.ok===false;
     gr.addColorStop(0,er?"#ff5a4a88":"#f0b44a88");gr.addColorStop(1,"#f0b44a00");g.globalAlpha=1;g.fillStyle=gr;g.beginPath();g.arc(scene.sx,cn.y,r,0,7);g.fill();
     g.fillStyle=er?COL.err:"#f0c15a";g.beginPath();g.arc(scene.sx,cn.y,4.6,0,7);g.fill()}
-  g.globalAlpha=1;
+  if(hov&&hov.n){g.globalAlpha=.9;g.strokeStyle="#ffe2a8";g.lineWidth=1;g.strokeRect(scene.sx-6.5,hov.n.y-6.5,13,13)}
+  g.globalAlpha=1;g.restore();
   if(!RM)raf=requestAnimationFrame(frame);
 }
 function startLoop(){if(!raf)raf=requestAnimationFrame(frame)}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){lastF=0;startLoop()}});
-cv.addEventListener("click",ev=>{if(!scene)return;const r=cv.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;
-  if(Math.abs(x-scene.sx)>60)return;let best=null;for(const n of scene.nodes)if(!best||Math.abs(n.y-y)<Math.abs(best.y-y))best=n;if(best&&Math.abs(best.y-y)<scene.gap)manual(best.j)});
+// ---------- hover cards: a step on the spine, or an input/output label ----------
+let mouse=null;
+function hit(x,y){const s=scene;if(!s)return null;
+  if(Math.abs(x-s.sx)<28){let best=null;for(const n of s.nodes)if(!best||Math.abs(n.y-y)<Math.abs(best.y-y))best=n;
+    if(best&&Math.abs(best.y-y)<Math.max(6,s.gap/2))return{n:best,links:s.links.filter(l=>l.j===best.j)}}
+  const lh=s.narrow?6:7,pick=(m,isL)=>{for(const v of m.values())if(Math.abs(v.y-y)<lh&&(isL?x<s.lx+8&&x>s.lx-240:x>s.rx-8&&x<s.rx+240))return v};
+  const vL=pick(s.Ls,true),v=vL||pick(s.Rs,false);
+  if(v){const side=vL?"L":"R",links=s.links.filter(l=>l.s===side&&l.key===v.key);return{v,side,links}}
+  return null}
+function hoverAt(x,y){const h=hit(x,y),same=h&&hov&&(h.n?h.n.j===hov.n?.j:h.v?.key===hov.v?.key&&h.side===hov.side);
+  hov=h;cv.style.cursor=h?"pointer":"crosshair";card(h,x,y,!same);startLoop()}
+function card(h,x,y,rewrite){const el=$("#card");if(!h){el.classList.remove("on");return}
+  if(rewrite){if(h.n){const e=h.n.e,d=e.end?Date.parse(e.end)-tms(e):NaN;
+      el.innerHTML=`<div class="t">${esc((e.sa!=null?"⤷ "+e.sl+" / ":"")+what(e))}</div><div class="r">${esc(clip(tgt(e)||"—",160))}</div>
+        <div class="m">${esc(clock(tms(e)))} · #${h.n.j+1}${e.k==="tc"?` · ${e.ok===false?"<span class='rd'>fault</span>":e.ok?"ok "+esc(secs(d)):"running"}`:""}${e.c?" · "+fmt(e.c)+" ctx":""}</div>`}
+    else{const all=[];for(let j=0;j<=ci();j++){const en=ends(E[j]);if(en&&en.s===h.side&&en.key===h.v.key)all.push(j)}
+      el.innerHTML=`<div class="t">${esc(h.side==="L"?"input":"output")}</div><div class="r">${esc(clip(h.v.key,160))}</div>
+        <div class="m">${all.length} link${all.length===1?"":"s"} in session${all.length?" · last "+esc(clock(tms(E[all[all.length-1]]))):""} · click to jump</div>`;h.last=all[all.length-1]}}
+  const r=$("#stage").getBoundingClientRect(),cw=el.offsetWidth||240,ch=el.offsetHeight||60;
+  el.style.left=Math.min(r.width-cw-10,x+16)+"px";el.style.top=Math.max(8,Math.min(r.height-ch-30,y+14))+"px";el.classList.add("on")}
+cv.addEventListener("mousemove",ev=>{const r=cv.getBoundingClientRect();mouse={x:ev.clientX-r.left,y:ev.clientY-r.top};hoverAt(mouse.x,mouse.y)});
+cv.addEventListener("mouseleave",()=>{mouse=null;hov=null;card(null);cv.style.cursor="crosshair"});
+cv.addEventListener("click",ev=>{const r=cv.getBoundingClientRect(),h=hit(ev.clientX-r.left,ev.clientY-r.top);if(!h)return;
+  if(h.n)manual(h.n.j);else{let last=-1;for(let j=0;j<=ci();j++){const en=ends(E[j]);if(en&&en.s===h.side&&en.key===h.v.key)last=j}if(last>=0)manual(last)}});
 
 // ---------- timeline (idle gaps over a minute fold to a fixed width) ----------
 const tl=$("#tl"),tg=tl.getContext("2d");let pos=[];
@@ -280,7 +339,7 @@ function panels(){
   $("#ovl").textContent=`trace / ${scene?scene.nodes.length:0} steps · ${st.calls} calls`+(st.err?` · ${st.err} faults`:"");
   $("#ovr").textContent=`ctx ${st.ctx?fmt(st.ctx):"—"}`+(st.prev?`  ·  Δ ${st.ctx>=st.prev?"+":""}${fmt(st.ctx-st.prev)}`:"");
   $("#ovb").textContent=e?`${clock(tc)}  ${what(e)} :: ${c+1}/${E.length}`:"";
-  const call=$("#call");call.textContent=e?`${(e.sa!=null?"⤷ "+e.sl+" / ":"")+what(e).toUpperCase()} / ${clip(tgt(e)||"—",64)}`:"";call.classList.toggle("er",e?.ok===false);
+  typeCall(e?`${(e.sa!=null?"⤷ "+e.sl+" / ":"")+what(e).toUpperCase()} / ${clip(tgt(e)||"—",64)}`:"");$("#call").classList.toggle("er",e?.ok===false);
   // 01 chat
   $("#h1").textContent=`${st.turns} turns`;
   $("#p1").innerHTML=st.chat.length?st.chat.map(x=>`<div class="chat"><div class="w ${x.k==="say"?"c":""}">${x.k==="u"?"OPERATOR":"CLAUDE"} · ${esc(clock(tms(x)))}</div><div class="t">${esc(x.x)}</div></div>`).join(""):`<div class="empty">no messages yet</div>`;
@@ -288,7 +347,7 @@ function panels(){
   $("#h2").textContent=`${st.calls} calls`;
   $("#p2").innerHTML=st.queue.length?st.queue.map(j=>{const x=E[j],d=x.end?Date.parse(x.end)-tms(x):NaN,run=x.ok===undefined,w=isNaN(d)?0:Math.min(100,Math.log10(1+d/100)/Math.log10(601)*100);
     const s=x.ok===false?`<span class="rd">err</span>`:run?`<span class="au">in</span>`:`<span class="dim">${secs(d)}</span>`;
-    return `<div class="row q ${j===c?"cur":""}"><span class="n">${j+1}</span><span>${esc((x.sa!=null?"⤷":"")+x.tool)}</span><span class="mid">${esc(x.tg)}</span><span class="bar" style="--k:${col(x)}"><i style="width:${run?100:w}%;${run?"opacity:.35":""}"></i></span>${s}</div>`}).join(""):`<div class="empty">no tool calls yet</div>`;
+    return `<div class="row q ${j===c?"cur":""}" data-j="${j}"><span class="n">${j+1}</span><span>${esc((x.sa!=null?"⤷":"")+x.tool)}</span><span class="mid">${esc(x.tg)}</span><span class="bar" style="--k:${col(x)}"><i style="width:${run?100:w}%;${run?"opacity:.35":""}"></i></span>${s}</div>`}).join(""):`<div class="empty">no tool calls yet</div>`;
   // 03 inspector
   if(e){const d=e.end?Date.parse(e.end)-tms(e):NaN;$("#h3").textContent=`#${c+1}`;
     $("#p3").innerHTML=`<div class="big" style="font-size:15px;margin-bottom:7px;color:${e.ok===false?"var(--rd)":"var(--tx)"}">${esc(what(e))}</div><dl class="kv">
@@ -347,7 +406,7 @@ document.addEventListener("keydown",ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey)re
 function linkUI(){const live=link==="sse"||(link==="db"&&Date.now()-lastSync<600000);
   $("#ldot").className=live?"live":"";$("#ltxt").textContent=link==="sse"?"live · streaming":link==="db"?(live?"live link":"link idle"):link==="pending"?"linking…":"snapshot"}
 function ingest(list,reset){
-  if(reset){by.clear();E=[];parts=[]}
+  if(reset){by.clear();E=[];parts=[];introT0=-1;fadeT0=0;scene=null}
   const fresh=merge(list);buildTL();
   if(mode==="live")cur=E.length-1;
   rebuild();drawTL();panelsSoon();
@@ -385,6 +444,15 @@ function renderTabs(d){const now=Date.now(),list=d.sessions||[],fol=list.find(c=
 $("#tabs").addEventListener("click",ev=>{const t=ev.target.closest("[data-id]");if(!t)return;const id=t.dataset.id||null;if(id===pin)return;
   pin=id;history.replaceState(null,"",pin?"?session="+encodeURIComponent(pin):location.pathname);fleetSig="";connect()});
 
+// the gold callout types itself out when the step changes
+let typeTm=0,typed="";
+function typeCall(t){const el=$("#call");if(t===typed)return;typed=t;clearInterval(typeTm);
+  if(RM||!t){el.textContent=t;return}const step=Math.max(1,Math.ceil(t.length/14));let i=0;
+  typeTm=setInterval(()=>{i=Math.min(t.length,i+step);el.textContent=t.slice(0,i)+(i<t.length?"▌":"");if(i>=t.length)clearInterval(typeTm)},18)}
+$("#p2").addEventListener("click",ev=>{const r=ev.target.closest("[data-j]");if(r)manual(+r.dataset.j)});
+// film grain: one small noise tile, generated once
+{const n=document.createElement("canvas");n.width=n.height=160;const x=n.getContext("2d"),d=x.createImageData(160,160);
+  for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}x.putImageData(d,0,0);$("#grain").style.backgroundImage=`url(${n.toDataURL()})`}
 // ---------- boot ----------
 new ResizeObserver(()=>size()).observe($("#stage"));
 new ResizeObserver(()=>panelsSoon()).observe($("#grid"));

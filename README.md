@@ -115,3 +115,7 @@ the Python files need `systemctl --user restart agent-brain.service`. Check with
 ```bash
 python3 tests/smoke.py
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

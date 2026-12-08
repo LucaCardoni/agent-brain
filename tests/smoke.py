@@ -166,7 +166,44 @@ def check_projects(tmp):
     assert got == [("no, do this instead", None), ("yes do that This is how Claude Code surfaces it", "page"), ("two lines", "page")], f"queued messages: {got}"
 
     check_project_threads(tmp)
+    check_worktree_threads(tmp)
     check_rewound(tmp)
+
+
+def check_worktree_threads(tmp):
+    """Threads the desktop app runs in worktrees, each with a transcript folder of its own, are one
+    project with the folder they were made from, also when no thread ran in that folder itself."""
+    import brain_trace as bt
+    os.environ["AGENT_BRAIN_DESKTOP"] = os.path.join(tmp, "no-desktop")
+
+    def thread(root, folder, name, t0, cwd, marked=True):
+        os.makedirs(os.path.join(root, folder), exist_ok=True)
+        path = os.path.join(root, folder, name + ".jsonl")
+        with open(path, "w") as f:
+            f.write(json.dumps({"type": "user", "projectsSession": marked, "timestamp": t0, "cwd": cwd,
+                                "message": {"content": "do " + name}}) + "\n")
+        return path
+
+    for case, in_main in (("with-main", True), ("worktrees-only", False)):
+        root = os.path.join(tmp, case)
+        wt = "-home-u-Blog--claude-worktrees-"
+        files = [thread(root, "-home-u-Blog", "main-thread", "2026-12-08T10:00:00Z", "/home/u/Blog")] if in_main else []
+        files += [thread(root, wt + n, n, f"2026-12-08T1{i}:30:00Z", "/home/u/Blog/.claude/worktrees/" + n)
+                  for i, n in enumerate(("calm-one", "bold-two"), 1)]
+        other = thread(root, "-home-u-Blog-old", "other", "2026-12-08T09:00:00Z", "/home/u/Blog-old")
+        plain = thread(root, wt + "calm-one", "by-hand", "2026-12-08T09:00:00Z", "/home/u/Blog", marked=False)
+        home, away = os.path.join(root, "-home-u-Blog"), os.path.dirname(other)
+        assert sorted(bt.sessions(root)) == sorted([home, away, plain]), f"{case}: units {bt.sessions(root)}"
+        assert bt.project_threads(home) == files, f"{case}: threads {bt.project_threads(home)}"
+        assert sorted(bt.scan(root)) == sorted(bt.sessions(root)), f"{case}: scan differs from sessions"
+        pid = bt.sid(home)
+        assert bt.find(pid, root) == home and bt.find("bold-two", root) == home, f"{case}: not found by its ids"
+        s = bt.Session(home)
+        s.poll()
+        info = s.info()
+        assert info["id"] == pid and info["project"] == "Blog" and len(info["threads"]) == len(files), f"{case}: {info}"
+        row = [r for r in bt.history(root=root)["rows"] if r["id"] == pid]
+        assert row and row[0]["project"] == "Blog" and row[0]["threads"] == len(files), f"{case}: history {row}"
 
 
 def check_project_threads(tmp):

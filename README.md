@@ -140,8 +140,9 @@ the reply. Sessions started after that can take replies; the page shows a reply 
   Under each spine: the thread's title and where it stands (working, waiting on you, ready for
   review, done, idle). Every spine ends at its own newest step (replay walks all threads in time
   order). Tap a name, or a chip above the graph, to see that thread alone; "all threads" goes back.
-  The six most recently active threads are drawn. Only threads that run on this computer appear: a
-  project's coordinator and its cloud threads leave no transcript here. Titles and states come
+  The eight most recently active threads are drawn. Threads the desktop app runs in worktrees
+  (`.claude/worktrees/`) count as the same project. Only threads that run on this computer appear:
+  a project's coordinator and its cloud threads leave no transcript here. Titles and states come
   partly from the desktop app's session records (only the title, its turn summary and the archived
   flag are read from them).
 - **Mission objectives.** The agent's to-do list (the desktop app's task list, or the CLI's

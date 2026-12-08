@@ -1920,7 +1920,8 @@ document.addEventListener("keydown",ev=>{
 
 // ---------- Projects threads: they run in parallel, each a spine of its own on the same graph ----------
 let thFor=null,thSig="";
-const THRGB=["240,180,74","143,196,255","143,209,158","213,155,240","240,143,107","127,224,216"],
+const THRGB=["240,180,74","143,196,255","143,209,158","213,155,240","240,143,107","127,224,216",
+  "240,150,188","192,214,104"],
   thRGB=n=>THRGB[n%THRGB.length];
 const TSTATE={
   work:"working",ask:"waiting on you",review:"ready for review",done:"done",idle:"idle",resolved:"resolved",
@@ -1943,7 +1944,7 @@ function trackThreads(c){
   return threads()
     .filter(t=>upTo.has(t.n)&&(t.state!=="resolved"||t.n===here))
     .sort((a,b)=>(b.n===here)-(a.n===here)||b.active-a.active)
-    .slice(0,6)
+    .slice(0,THRGB.length)
     .sort((a,b)=>a.n-b.n)
 }
 function setThread(n){

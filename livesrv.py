@@ -254,7 +254,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, "text/html; charset=utf-8", open(os.path.join(HERE, "index.html"), "rb").read())
         if u.path == "/sessions":
             rows = sorted(((a, p) for p, a in bt.scan().items()), reverse=True)[:30]
-            out = [{"id": bt.sid(p), "project": os.path.basename(p if os.path.isdir(p) else os.path.dirname(p)), "active": a}
+            out = [{"id": bt.sid(p), "project": os.path.basename(p if bt.is_project(p) else os.path.dirname(p)), "active": a}
                    for a, p in rows]
             return self.send(200, "application/json", json.dumps(out).encode())
         if u.path == "/history":  # every session by title, for the page's search

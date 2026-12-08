@@ -102,33 +102,68 @@ def check_projects(tmp):
     assert [e["x"] for e in ev if e["k"] == "say"] == ["All four lanes are done."], "project post not shown as a reply"
     assert s.info()["title"] == "Audit, 4 lanes", f"title fallback wrong: {s.info()}"
 
-    # a turn that ends while a background subagent works: still working in Projects, your turn otherwise
-    for projects in (True, False):
+    # a turn that ends while a background subagent works is still working, in any session
+    def say(stop, *content):
+        return json.dumps({"type": "assistant", "message": {"stop_reason": stop, "content": list(content)}}) + "\n"
+
+    def add(path, line):
+        with open(path, "a") as f:
+            f.write(line)
+
+    read = {"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": "/x/a.py"}}
+    handback = {"type": "tool_use", "id": "h", "name": "SubagentHandback", "input": {}}
+    for projects, ending in ((True, say("tool_use", handback)), (False, say("end_turn", {"type": "text", "text": "Found it."}))):
         path = os.path.join(tmp, f"lanes{int(projects)}.jsonl")
         flag = {"projectsSession": True} if projects else {}
         with open(path, "w") as f:
             f.write(json.dumps({"type": "assistant", **flag, "message": {"stop_reason": "tool_use", "content": [
                 {"type": "tool_use", "id": "ag", "name": "Agent", "input": {"description": "Lane 1", "run_in_background": True}}]}}) + "\n")
             f.write(json.dumps({"type": "user", **flag, "message": {"content": [{"type": "tool_result", "tool_use_id": "ag", "content": "started"}]}}) + "\n")
-            f.write(json.dumps({"type": "assistant", **flag, "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Lane 1 started."}]}}) + "\n")
+            f.write(say("end_turn", {"type": "text", "text": "Lane 1 started."}))
         sub = path[:-6] + "/subagents/agent-x"
         os.makedirs(os.path.dirname(sub))
         with open(sub + ".meta.json", "w") as f:
             json.dump({"toolUseId": "ag", "description": "Lane 1"}, f)
-        with open(sub + ".jsonl", "w") as f:
-            f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
-                {"type": "tool_use", "id": "r", "name": "Read", "input": {"file_path": "/x/a.py"}}]}}) + "\n")
+        add(sub + ".jsonl", say("tool_use", read))
         s = bt.Session(path)
         s.poll()
-        want = "work" if projects else "wait"
-        assert s.state() == want, f"projects={projects}: state {s.state()} with a subagent running, want {want}"
+        assert s.state() == "work" and s.summary()["bg"] == 1, f"projects={projects}: {s.state()} with a subagent running"
         assert s.info()["projects"] is projects, "projects flag wrong"
-        if projects:
-            with open(sub + ".jsonl", "a") as f:
-                f.write(json.dumps({"type": "assistant", "message": {"stop_reason": "tool_use", "content": [
-                    {"type": "tool_use", "id": "h", "name": "SubagentHandback", "input": {}}]}}) + "\n")
-            s.poll()
-            assert s.state() == "wait", f"state {s.state()} after the subagent handed back"
+        add(sub + ".jsonl", ending)
+        s.poll()
+        assert s.state() == "wait" and s.summary()["bg"] == 0, f"projects={projects}: {s.state()} after the subagent finished"
+        add(path, json.dumps({"type": "user", "isMeta": True, "origin": {"kind": "peer"}, "message": {"content": "report"}}) + "\n")
+        s.poll()
+        assert s.state() == "work", "the report woke the session, which still reads as your turn"
+        add(path, say("end_turn", {"type": "text", "text": "All done."}))
+        s.poll()
+        assert s.state() == "wait", f"state {s.state()} after the answer to the report"
+        add(sub + ".jsonl", say("tool_use", read))  # resumed with a follow-up
+        s.poll()
+        assert s.state() == "work", "a resumed subagent is not seen as running"
+        add(sub + ".jsonl", json.dumps({"type": "user", "message": {"content": [
+            {"type": "text", "text": "[Request interrupted by user]"}]}}) + "\n")
+        s.poll()
+        assert s.state() == "wait", "a stopped subagent still reads as running"
+
+    # messages that enter a running turn, typed or sent from the page, and one sent to an idle session
+    plug = {"kind": "plugin", "name": "agent-brain-reply"}
+    framed = "Sent through Agent Brain's reply box: "
+
+    def queued(prompt, **more):
+        return {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "prompt": prompt, **more}}
+
+    path = os.path.join(tmp, "queued.jsonl")
+    with open(path, "w") as f:
+        for rec in (queued("no, do this instead"), queued(framed + "yes do that\n\nThis is how Claude Code surfaces it", origin=plug),
+                    queued("report in", origin={"kind": "peer"}), {**queued("x"), "attachment": {"type": "date"}},
+                    {"type": "user", "origin": plug, "message": {"content": "The agent-brain-reply plugin sent a message:\n"
+                     + framed + "two\n\nlines\n\nThis is how Claude Code surfaces a prompt a plugin submits."}}):
+            f.write(json.dumps(rec) + "\n")
+    s = bt.Session(path)
+    s.poll()
+    got = [(e["x"], e.get("via")) for e in s.events()]
+    assert got == [("no, do this instead", None), ("yes do that This is how Claude Code surfaces it", "page"), ("two lines", "page")], f"queued messages: {got}"
 
     check_project_threads(tmp)
     check_rewound(tmp)
@@ -289,6 +324,19 @@ def check_access(tmp):
     assert access.cookie_value("a=1; ab_key=" + k + "; b=2") == k
 
 
+def ready(base, srv, seconds=30):
+    """Wait until the server shows all three fake sessions and the busy one's tool calls."""
+    end = time.time() + seconds
+    while time.time() < end and srv.poll() is None:
+        try:
+            cards = first_event(base + "/fleet", timeout=5)["sessions"]
+            if len(cards) == 3 and any(c["calls"] for c in cards):
+                return
+        except OSError:
+            pass
+        time.sleep(0.5)
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="agent-brain-test-")
     parse = tempfile.mkdtemp(prefix="agent-brain-parse-")
@@ -296,10 +344,16 @@ def main():
         check_parsing(parse)
         check_windows()
         check_access(parse)
+        import server_checks
+        server_checks.run(parse)
+        import reply_checks
+        reply_checks.check_rules(parse)
+        reply_checks.check_server(parse, free_port())
     finally:
         shutil.rmtree(parse, ignore_errors=True)
     port = free_port()
-    # a fake Obsidian vault, and a HOME without Obsidian's registry so the real vaults stay out
+    # a fake Obsidian vault, and a home folder without Obsidian's registry so the real vaults stay out
+    # (Python on Windows takes the home folder from USERPROFILE, and Obsidian's registry is in APPDATA)
     vault = os.path.join(tmp, "vault")
     os.makedirs(vault)
     notes = {"Tax rounding": "Round per line, see [[Checkout]].", "Checkout": "The cart and [[Tax rounding]].",
@@ -307,19 +361,30 @@ def main():
     for title, text in notes.items():
         open(os.path.join(vault, title + ".md"), "w").write(text)
     env = dict(os.environ, AGENT_BRAIN_ROOT=os.path.join(tmp, "projects"), HOME=tmp, AGENT_BRAIN_VAULTS=vault,
+               USERPROFILE=tmp, APPDATA=os.path.join(tmp, "appdata"),
                AGENT_BRAIN_DESKTOP=os.path.join(tmp, "no-desktop"))
     env.pop("XDG_CONFIG_HOME", None)
     subprocess.run([sys.executable, "-I", os.path.join(ROOT, "build.py")], check=True, capture_output=True)
     fake = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "fakefleet.py"), os.path.join(tmp, "projects"), "6"])
+    # the server starts once the fake sessions are set up (the idle one is backdated last)
+    idle_one = os.path.join(tmp, "projects", "-home-dev-ml-lab", "s-ml-3333.jsonl")
+    end = time.time() + 30
+    while time.time() < end and not (os.path.exists(idle_one) and time.time() - os.path.getmtime(idle_one) > 60):
+        time.sleep(0.1)
+    # stderr goes to a file: an unread pipe could fill up and stall the server
+    log = open(os.path.join(tmp, "server.log"), "w+", encoding="utf-8", errors="replace")
     srv = subprocess.Popen([sys.executable, "-I", "-B", os.path.join(ROOT, "livesrv.py"), "--port", str(port)],
-                           env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                           env=env, stdout=subprocess.DEVNULL, stderr=log)
+    passed = False
     try:
-        time.sleep(5)
         base = f"http://127.0.0.1:{port}"
+        ready(base, srv)
         page = urllib.request.urlopen(base + "/", timeout=5).read()
         assert b"<html" in page.lower(), "page did not load"
         rows = json.load(urllib.request.urlopen(base + "/sessions", timeout=5))
         assert len(rows) == 3, f"expected 3 sessions, got {len(rows)}"
+        past = json.load(urllib.request.urlopen(base + "/history?q=learning+rate", timeout=5))
+        assert [(r["id"], r["project"]) for r in past["rows"]] == [("s-ml-3333", "ml-lab")] and past["total"] == 3, f"history search: {past}"
         fleet = first_event(base + "/fleet")
         cards = {c["title"]: c for c in fleet["sessions"]}
         assert len(cards) == 3, f"expected 3 fleet cards, got {list(cards)}"
@@ -329,6 +394,7 @@ def main():
         snap = first_event(base + "/events")
         assert snap["reset"] and snap["session"], "followed stream sent no session"
         assert any(e["k"] == "tc" for e in snap["ev"]), "followed stream sent no tool calls"
+        assert any(len(e.get("tk", [])) == 4 for e in snap["ev"]), "followed stream sent no token counts"
         pin = first_event(base + "/events?session=s-ml-3333")
         assert pin["session"]["title"] == "Tune the learning rate sweep", "pinning picked the wrong session"
         rows_v = json.load(urllib.request.urlopen(base + "/vault?session=s-shop-1111", timeout=5))
@@ -347,11 +413,20 @@ def main():
         assert links == {"tailnet": [], "lan": None}, f"phone links offered without opting in: {links}"
         idle = json.load(urllib.request.urlopen(base + "/vault?session=s-ml-3333", timeout=5))
         assert idle["dormant"], "unrelated session should show the vault's hubs"
+        log.seek(0)
+        assert "watch:" not in log.read(), "the watcher hit errors"
         print("ok: vault,", end=" ")
-        print("ok: parsing, page, /sessions, /fleet, /events and ?session= all behave")
+        print("ok: parsing, page, /sessions, /fleet, /events and ?session= all behave,", end=" ")
+        print("ok: threads, scan cache, --port, /phone and a stream that fell behind,", end=" ")
+        print("ok: token counts and history")
+        passed = True
     finally:
         srv.terminate(); fake.terminate()
         srv.wait(); fake.wait()
+        if not passed:
+            log.seek(0)
+            sys.stderr.write("server stderr:\n" + log.read())
+        log.close()
         shutil.rmtree(tmp, ignore_errors=True)
 
 

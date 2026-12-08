@@ -5,7 +5,8 @@
 #         powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 # -Tailnet: also open it to your own Tailscale devices. -Lan: also to devices on the local network
 # that bring the access key. Without either, only this machine can open it.
-param([int]$Port = 8932, [switch]$Tailnet, [switch]$Lan, [switch]$Uninstall)
+# -Replies: let the page send replies to running sessions (see "Reply from the page" in README.md).
+param([int]$Port = 8932, [switch]$Tailnet, [switch]$Lan, [switch]$Replies, [switch]$Uninstall)
 $ErrorActionPreference = "Stop"
 
 $Dir = $PSScriptRoot
@@ -50,6 +51,7 @@ if ($LASTEXITCODE -ne 0) { throw "build.py failed" }
 $ArgLine = "-I -B `"$Server`" --port $Port"
 if ($Tailnet) { $ArgLine += " --tailnet" }
 if ($Lan) { $ArgLine += " --lan" }
+if ($Replies) { $ArgLine += " --replies" }
 $Shell = New-Object -ComObject WScript.Shell
 $Lnk = $Shell.CreateShortcut($Link)
 $Lnk.TargetPath = $PythonW

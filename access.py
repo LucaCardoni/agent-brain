@@ -17,6 +17,7 @@ import re
 import secrets
 import socket
 import subprocess
+import threading
 import time
 
 TAILNET = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
@@ -70,6 +71,7 @@ class Gate:
         self.tailnet, self.lan = bool(tailnet), bool(lan)
         self.key = load_key(key_file) if self.lan else ""
         self.fails = {}  # address -> [count, time of first failure]
+        self.lock = threading.Lock()  # request threads share it
 
     @property
     def bind(self):
@@ -89,20 +91,21 @@ class Gate:
             return "ok" if self.tailnet else "deny"
         if not (self.lan and (ip.is_private or ip.is_link_local)):
             return "deny"
-        now, f = time.time(), self.fails.get(str(ip))
-        if f and now - f[1] > LOCKOUT:
-            self.fails.pop(str(ip), None)
-            f = None
-        if f and f[0] >= MAX_FAILS:
+        with self.lock:  # looking at the count, comparing and counting are one step, or a burst gets past it
+            now, f = time.time(), self.fails.get(str(ip))
+            if f and now - f[1] > LOCKOUT:
+                self.fails.pop(str(ip), None)
+                f = None
+            if f and f[0] >= MAX_FAILS:
+                return "deny"
+            if query_key and hmac.compare_digest(query_key.encode(), self.key.encode()):
+                return "rekey"
+            if cookie and hmac.compare_digest(cookie.encode(), self.key.encode()):
+                return "ok"
+            if query_key or cookie:
+                f = self.fails.setdefault(str(ip), [0, now])
+                f[0] += 1
             return "deny"
-        if query_key and hmac.compare_digest(query_key.encode(), self.key.encode()):
-            return "rekey"
-        if cookie and hmac.compare_digest(cookie.encode(), self.key.encode()):
-            return "ok"
-        if query_key or cookie:
-            f = self.fails.setdefault(str(ip), [0, now])
-            f[0] += 1
-        return "deny"
 
     def cookie_header(self):
         return f"{COOKIE}={self.key}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict"

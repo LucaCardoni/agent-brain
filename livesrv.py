@@ -6,12 +6,14 @@ project under ~/.claude/projects (or $CLAUDE_CONFIG_DIR/projects, or $AGENT_BRAI
 flipping between two busy sessions, it only switches once the session it follows has been quiet
 for SWITCH_AFTER seconds, or when a session is pinned with ?session=<id> (per page).
 
-Usage: livesrv.py [--port 8932] [--tailnet] [--lan]
+Usage: livesrv.py [--port 8932] [--tailnet] [--lan] [--replies]
 
 By default only this machine can open the page. --tailnet also lets in your own Tailscale devices;
 --lan lets in devices on the local network that bring the access key (see access.py). The same
 switches can be set with AGENT_BRAIN_TAILNET=1 and AGENT_BRAIN_LAN=1.
+--replies (AGENT_BRAIN_REPLIES=1) lets the page send replies to running sessions: see replies.py.
 """
+import argparse
 import json
 import os
 import sys
@@ -25,16 +27,16 @@ sys.path.insert(0, HERE)
 import brain_trace as bt  # noqa: E402
 import vault as vt  # noqa: E402
 import access  # noqa: E402
+import replies as rp  # noqa: E402
 
-PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8932
+PORT = 8932
 SWITCH_AFTER = float(os.environ.get("AGENT_BRAIN_SWITCH_AFTER", "20"))
 POLL, SCAN, FLEET_EVERY = 0.5, 2.0, 1.0
 MOVED_EVERY = 3.0  # how often a pinned page checks whether its chat has moved to a new transcript
 FLEET_WINDOW = float(os.environ.get("AGENT_BRAIN_FLEET_WINDOW", str(3 * 3600)))  # seconds of recent activity
 FLEET_MAX = 8
-_on = lambda flag, env: flag in sys.argv or os.environ.get(env, "") not in ("", "0")
-gate = access.Gate(tailnet=_on("--tailnet", "AGENT_BRAIN_TAILNET"), lan=_on("--lan", "AGENT_BRAIN_LAN"),
-                   key_file=os.path.join(HERE, ".state", "access-key"))
+gate = access.Gate()  # this machine only, until main() reads the switches
+reply = rp.Replies()  # off, until main() reads the switches
 
 
 class Hub:
@@ -50,6 +52,8 @@ class Hub:
     def publish(self, payload):
         with self.cond:
             self.seq += 1
+            if payload.get("reset"):
+                self.log = []  # it carries everything: keeping older ones only holds their sessions in memory
             self.log.append((self.seq, payload))
             self.log = self.log[-500:]
             self.cond.notify_all()
@@ -103,6 +107,7 @@ class Hub:
 hub = Hub()
 library = vt.Library()
 pinned = {}  # path -> Session, for /vault on sessions the watcher does not hold
+pinned_lock = threading.Lock()  # request threads share it
 
 
 def session_by_id(sid):
@@ -117,11 +122,12 @@ def session_by_id(sid):
     path = find_session(sid)
     if not path:
         return None
-    s = pinned.get(path)
-    if not s:
-        if len(pinned) >= 4:
-            pinned.pop(next(iter(pinned)))
-        s = pinned[path] = bt.Session(path)
+    with pinned_lock:
+        s = pinned.get(path)
+        if not s:
+            if len(pinned) >= 4:
+                pinned.pop(next(iter(pinned)))
+            s = pinned[path] = bt.Session(path)
     s.poll()
     return s
 
@@ -134,12 +140,11 @@ def watcher():
             now = time.time()
             if now - last_fleet >= FLEET_EVERY:
                 last_fleet = now
-                acts = {p: bt.activity(p) for p in bt.sessions()}
+                acts = bt.scan()
                 hub.refresh_fleet(acts, now)
             if now - last_scan >= SCAN:
                 last_scan = now
-                paths = list(acts)
-                if paths:
+                if acts:
                     newest = max(acts, key=acts.get)
                     cur = hub.cur.path if hub.cur else None
                     if cur is None or (newest != cur and now - acts.get(cur, 0) > SWITCH_AFTER and acts[newest] > acts.get(cur, 0)):
@@ -154,9 +159,21 @@ def find_session(sid):
     return bt.find(sid)
 
 
+def count(q, name, default):
+    """A small whole number from the query string, or the default."""
+    v = (q.get(name) or [""])[0]
+    return int(v) if v.isascii() and v.isdigit() and len(v) < 10 else default
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+    def end_headers(self):
+        # no other page may put this one in a frame and have you click in it without seeing it
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        super().end_headers()
 
     def send(self, code, ctype, body):
         self.send_response(code)
@@ -166,15 +183,54 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def turned_away(self, verdict):
+        if verdict == "host":
+            self.send(421, "text/plain; charset=utf-8", b"Agent Brain: unknown host name.\n")
+        else:
+            self.send(403, "text/plain; charset=utf-8", b"Agent Brain: not open to this device.\n")
+
+    def answer(self, code, **body):
+        self.send(code, "application/json", json.dumps(body).encode())
+
+    def may_reply(self):
+        return reply.access(self.client_address[0], self.headers, local=self.connection.getsockname()[0])
+
+    def do_POST(self):
+        """The only thing the page can send: a reply for a session."""
+        verdict = gate.check(self.client_address[0], self.headers.get("Host", ""), "",
+                             access.cookie_value(self.headers.get("Cookie")))
+        if verdict != "ok":
+            return self.turned_away(verdict)
+        if urlparse(self.path).path != "/reply":
+            return self.send_error(404)
+        if not reply.from_page(self.headers):
+            return self.answer(403, error="not sent by the page")
+        allowed = self.may_reply()
+        if allowed != "ok":
+            return self.answer(403, error="wrong reply code" if allowed == "code" else "replies are not open to this device",
+                               access=allowed)
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 < size <= rp.MAX_BODY:
+                raise ValueError
+            self.connection.settimeout(10)
+            body = json.loads(self.rfile.read(size))
+            sid, text = str(body["session"]), body["text"]
+        except (ValueError, KeyError, TypeError, RecursionError, OSError):
+            return self.answer(400, error="bad request")
+        error = reply.queue(sid, text)
+        if error:
+            return self.answer(409, error=error)
+        print(f"reply for session {sid} from {self.client_address[0]}", flush=True)  # never its text
+        return self.answer(200, ok=True)
+
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         verdict = gate.check(self.client_address[0], self.headers.get("Host", ""), (q.get("key") or [""])[0],
                              access.cookie_value(self.headers.get("Cookie")))
-        if verdict == "host":
-            return self.send(421, "text/plain; charset=utf-8", b"Agent Brain: unknown host name.\n")
-        if verdict == "deny":
-            return self.send(403, "text/plain; charset=utf-8", b"Agent Brain: not open to this device.\n")
+        if verdict in ("host", "deny"):
+            return self.turned_away(verdict)
         if verdict == "rekey":  # the key came in the link: keep it in a cookie and take it out of the address bar
             rest = urlencode([(k, v) for k, vs in q.items() if k != "key" for v in vs])
             self.send_response(303)
@@ -184,15 +240,25 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if u.path == "/phone":  # the links for a phone, shown on this machine only
-            if not access._ip(self.client_address[0]).is_loopback:
+            if not access._ip(self.client_address[0]).is_loopback or rp.proxied(self.headers):
                 return self.send_error(404)
-            return self.send(200, "application/json", json.dumps(gate.links(PORT)).encode())
+            links = gate.links(PORT)
+            if reply.on:
+                links["code_file"] = reply.code_file  # where the reply code is, never the code itself
+            return self.send(200, "application/json", json.dumps(links).encode())
+        if u.path == "/reply":  # may this device send a reply to this session, right now?
+            allowed = self.may_reply()
+            sid = (q.get("session") or [""])[0]
+            return self.answer(200, access=allowed, listening=allowed == "ok" and reply.listening(sid))
         if u.path in ("/", "/index.html"):
             return self.send(200, "text/html; charset=utf-8", open(os.path.join(HERE, "index.html"), "rb").read())
         if u.path == "/sessions":
-            rows = sorted(((bt.activity(p), p) for p in bt.sessions()), reverse=True)[:30]
+            rows = sorted(((a, p) for p, a in bt.scan().items()), reverse=True)[:30]
             out = [{"id": bt.sid(p), "project": os.path.basename(p if os.path.isdir(p) else os.path.dirname(p)), "active": a}
                    for a, p in rows]
+            return self.send(200, "application/json", json.dumps(out).encode())
+        if u.path == "/history":  # every session by title, for the page's search
+            out = bt.history((q.get("q") or [""])[0][:200], count(q, "limit", 50))
             return self.send(200, "application/json", json.dumps(out).encode())
         if u.path == "/vault":
             body = library.for_session(session_by_id((q.get("session") or [""])[0]))
@@ -282,16 +348,51 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.flush()
 
 
-# a console that cannot show a character (Windows code pages) must not stop the server
-for _st in (sys.stdout, sys.stderr):
-    if _st is not None and hasattr(_st, "reconfigure"):
-        _st.reconfigure(errors="backslashreplace")
-threading.Thread(target=watcher, daemon=True).start()
-print(f"Agent Brain live on http://127.0.0.1:{PORT}/ watching {bt.projects_root()}", flush=True)
-if gate.tailnet or gate.lan:
-    links = gate.links(PORT)
-    for url in links["tailnet"]:
-        print(f"  on your Tailscale devices: {url}", flush=True)
-    if links["lan"]:
-        print(f"  on the local network, with the key: {links['lan']}", flush=True)
-ThreadingHTTPServer((gate.bind, PORT), H).serve_forever()
+def port_number(text):
+    if not (text.isdigit() and 0 < int(text) < 65536):
+        raise argparse.ArgumentTypeError(f"expected a port number from 1 to 65535, got {text!r}")
+    return int(text)
+
+
+def options(argv=None):
+    """The command line, with the environment switches. Arguments it does not know are ignored."""
+    ap = argparse.ArgumentParser(prog="livesrv.py", allow_abbrev=False, description="Serve the Agent Brain page.")
+    ap.add_argument("--port", type=port_number, default=8932, metavar="N", help="port to listen on (default 8932)")
+    ap.add_argument("--tailnet", action="store_true", help="also let in your own Tailscale devices")
+    ap.add_argument("--lan", action="store_true", help="also let in local devices that bring the access key")
+    ap.add_argument("--replies", action="store_true", help="let the page send replies to running sessions")
+    args = ap.parse_known_args(argv)[0]
+    args.tailnet = args.tailnet or os.environ.get("AGENT_BRAIN_TAILNET", "") not in ("", "0")
+    args.lan = args.lan or os.environ.get("AGENT_BRAIN_LAN", "") not in ("", "0")
+    args.replies = args.replies or os.environ.get("AGENT_BRAIN_REPLIES", "") not in ("", "0")
+    return args
+
+
+def main():
+    global PORT, gate, reply
+    args = options()
+    PORT = args.port
+    gate = access.Gate(tailnet=args.tailnet, lan=args.lan, key_file=os.path.join(HERE, ".state", "access-key"))
+    reply = rp.Replies(args.replies, tailnet=args.tailnet, code_file=os.path.join(HERE, ".state", "reply-code"))
+    # a console that cannot show a character (Windows code pages) must not stop the server
+    for st in (sys.stdout, sys.stderr):
+        if st is not None and hasattr(st, "reconfigure"):
+            st.reconfigure(errors="backslashreplace")
+    threading.Thread(target=watcher, daemon=True).start()
+    print(f"Agent Brain live on http://127.0.0.1:{PORT}/ watching {bt.projects_root()}", flush=True)
+    if gate.tailnet or gate.lan:
+        links = gate.links(PORT)
+        for url in links["tailnet"]:
+            print(f"  on your Tailscale devices: {url}", flush=True)
+        if links["lan"]:
+            print(f"  on the local network, with the key: {links['lan']}", flush=True)
+    server = ThreadingHTTPServer((gate.bind, PORT), H)
+    reply.start()  # only once the port is ours
+    if reply.on:
+        threading.Thread(target=reply.beat, daemon=True).start()
+        print(f"  replies are on, for browsers that have the reply code in {reply.code_file}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

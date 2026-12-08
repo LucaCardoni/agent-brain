@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Build the page and install Agent Brain as an always-on systemd user service.
-# Usage: ./install.sh [PORT] [--tailnet] [--lan]     (default port 8932)
+# Usage: ./install.sh [PORT] [--tailnet] [--lan] [--replies]     (default port 8932)
 #        ./install.sh --uninstall
 # --tailnet: also open it to your own Tailscale devices. --lan: also to devices on the local
 # network that bring the access key. Without either, only this machine can open it.
+# --replies: let the page send replies to running sessions (see "Reply from the page" in README.md).
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PORT=8932 ARGS="" UNINSTALL=""
 for a in "$@"; do
   case "$a" in
     --uninstall) UNINSTALL=1 ;;
-    --tailnet|--lan) ARGS="$ARGS $a" ;;
+    --tailnet|--lan|--replies) ARGS="$ARGS $a" ;;
     *[!0-9]*|"") echo "unknown option: $a" >&2; exit 2 ;;
     *) PORT="$a" ;;
   esac

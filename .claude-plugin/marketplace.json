@@ -1,0 +1,11 @@
+{
+  "name": "agent-brain",
+  "owner": { "name": "LucaCardoni" },
+  "plugins": [
+    {
+      "name": "agent-brain-reply",
+      "source": "./mod/agent-brain-reply",
+      "description": "Delivers replies typed in Agent Brain into the session they were sent to"
+    }
+  ]
+}

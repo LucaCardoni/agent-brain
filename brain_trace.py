@@ -226,6 +226,13 @@ def target(n, inp, cwd):
 CARD_MARKS = {"\u2713": "d", "\u2714": "d", "\u2731": "a", "\u25cf": "a", "\u25d0": "a", "\u25cb": "p"}  # ✓ ✔ ✱ ● ◐ ○
 
 
+REPLY_MARK = "Sent through Agent Brain's reply box: "  # as mod/agent-brain-reply frames one
+
+
+def from_page(origin):
+    return isinstance(origin, dict) and origin.get("kind") == "plugin" and origin.get("name") == "agent-brain-reply"
+
+
 class Builder:
     """Incremental reader of one transcript file (a session's main file or one subagent's)."""
 
@@ -345,6 +352,11 @@ class Builder:
                 self.ev[-1]["fin"] = True
         elif t == "user" and isinstance(c, str) and c.startswith(("<wake", "<relay")) and self.sa is None:
             self._relayed(c, ts)
+        elif t == "attachment" and self.sa is None:
+            self._queued(o.get("attachment"), ts)
+        elif t == "user" and self.sa is None and from_page(o.get("origin")):
+            # sent to an idle session: Claude Code adds a closing note of its own after it
+            self._reply(str(c).rsplit("\n\nThis is how Claude Code surfaces", 1)[0], ts)
         elif t == "user" and not o.get("isMeta") and not o.get("isCompactSummary"):
             self._spawned(o.get("toolUseResult"), c)
             if self.sa is not None:
@@ -380,6 +392,25 @@ class Builder:
             e["fin"] = True  # the operator stopped the turn
         elif text != "[pasted text]":
             self.meta["first"] = self.meta["first"] or clip(text, 80)
+
+    def _queued(self, a, ts):
+        """A message that entered a running turn: typed by the operator, or sent from the page. It is
+        recorded only like this, with no user record of its own."""
+        if not isinstance(a, dict) or a.get("type") != "queued_command" or a.get("commandMode") != "prompt" or a.get("isMeta"):
+            return
+        text, origin = a.get("prompt"), a.get("origin")
+        if isinstance(text, list):
+            text = " ".join(str(b.get("text") or "") for b in text if isinstance(b, dict) and b.get("type") == "text")
+        if from_page(origin):
+            self._reply(text, ts)
+        elif origin is None or (isinstance(origin, dict) and origin.get("kind") == "human"):
+            self._prompt(text, ts)
+
+    def _reply(self, text, ts):
+        """A reply sent from the page, without the words Claude Code and the add-on put around it."""
+        body = str(text or "").partition(REPLY_MARK)[2].strip()
+        if body:
+            self._add({"k": "u", "t": ts, "x": clip(body, 200), "via": "page"})
 
     def _relayed(self, text, ts):
         """Operator messages inside a Projects <wake> or <relay>, each shown once."""

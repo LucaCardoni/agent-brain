@@ -50,6 +50,34 @@ The links to open are in the page's settings (⚙) on the computer itself, and i
 If a phone cannot connect, a firewall may be in the way (for ufw:
 `sudo ufw allow in on tailscale0 to any port 8932 proto tcp`, or the Windows firewall prompt).
 
+### Reply from the page
+
+Off by default. It lets you send a message ("yes, do that", "no, do this instead") from the page into
+a running session, so treat it with care: whoever can send one can steer an agent that runs commands
+on this computer. Turn it on in two parts:
+
+```bash
+./install.sh --tailnet --replies    # the server accepts replies (install.ps1: -Replies)
+```
+
+```bash
+claude plugin marketplace add "$PWD" && claude plugin install agent-brain-reply@agent-brain
+```
+
+The second installs a small add-on (`mod/agent-brain-reply`) that runs inside Claude Code and submits
+the reply. Sessions started after that can take replies; the page shows a reply box for those only.
+
+- **Who may send.** Only a browser that has the reply code, entered once, on this computer too: any
+  program here can reach `127.0.0.1`, so being local is not enough. See it with
+  `cat .state/reply-code` (delete the file and restart for a new one). A program that can read your
+  files can read the code. Your Tailscale devices also need `--tailnet`; local network (`--lan`)
+  devices cannot send at all.
+- **How Claude sees it.** As a message from the add-on, not as words you typed, and not as your
+  consent: for a risky action it may still ask you in the app. While Claude is working the reply
+  joins the running turn after the tool calls under way; it does not interrupt them. It cannot answer
+  a question or approval dialog open in the app, and the page offers no reply while one is open.
+- **Turn it off.** Reinstall without `--replies`, and `claude plugin uninstall agent-brain-reply@agent-brain`.
+
 ## What you see
 
 - **Followed session.** The page follows whichever session changed most recently, in any project.
@@ -144,7 +172,8 @@ prompt also names an untitled session, in the tabs and the history), the agent's
 to-do items (clipped to 64 characters, with their status), and a marker where private reasoning
 happened. Never reasoning content, full tool inputs or tool outputs. The
 server answers this machine only, unless you opt in to your Tailscale devices or keyed local
-devices (see above), and it refuses requests made for another site's host name. From Obsidian vaults the page gets note titles, paths inside the
+devices (see above), and it refuses requests made for another site's host name. The page only reads,
+unless you turn replies on (see "Reply from the page"). From Obsidian vaults the page gets note titles, paths inside the
 vault, matched words, tags and links, never note contents, and none of it goes into a hosted copy.
 
 ## Settings (environment)
@@ -163,6 +192,8 @@ vault, matched words, tags and links, never note contents, and none of it goes i
 | `brain_trace.py` | Incremental transcript reader and sanitizer (`Session`, `Builder`) |
 | `livesrv.py` | HTTP server: `/` page, `/events` and `/fleet` SSE streams, `/history`, `/sessions` and `/vault` JSON |
 | `access.py` | Who may open the page: this machine, opt-in Tailscale devices, keyed local devices |
+| `replies.py` | Who may send a reply, and the files the add-on picks them up from |
+| `mod/agent-brain-reply/` | The Claude Code add-on that submits replies into a session |
 | `vault.py` | Finds and indexes Obsidian vaults, relates their notes to a session |
 | `hud.html` | The page template; `build.py` turns it into `index.html` (gitignored) |
 | `build.py` | `build.py` for the live page; `--artifact TRANSCRIPT STATE OUT` bakes a static replay |

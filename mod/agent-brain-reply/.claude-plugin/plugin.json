@@ -1,0 +1,1 @@
+{ "name": "agent-brain-reply", "version": "0.1.0", "description": "Delivers replies typed in Agent Brain into the session they were sent to" }

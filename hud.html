@@ -323,6 +323,19 @@ i.ask{background:#fff!important;animation:pulse 1.1s ease-in-out infinite}
 .p:hover{z-index:2;box-shadow:0 14px 34px #000c,0 0 0 1px #f0b44a2e;
   background:radial-gradient(circle at var(--mx,50%) var(--my,50%),#f0b44a14,transparent 60%),#0c0a08}
 
+/* ---------- reply box: shown only where a reply can be delivered ---------- */
+#reply{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 18px;border-bottom:1px solid var(--ln)}
+#reply[hidden],#reply [hidden]{display:none!important}
+#reply .rq{display:flex;gap:6px;flex-wrap:wrap}
+#reply button{font:inherit;font-size:11px;color:var(--dim);background:none;border:1px solid var(--ln2);
+  padding:5px 9px;cursor:pointer}
+#reply button:hover{color:var(--au);border-color:var(--au)}
+#reply input{flex:1 1 220px;min-width:0;font:inherit;font-size:16px;color:inherit;background:#0a0806;
+  border:1px solid var(--ln2);padding:4px 10px}
+#reply input:focus{outline:none;border-color:var(--au)}
+#rpn{font-size:10.5px;color:var(--dim);flex-basis:100%}
+#rpn:empty{display:none}
+
 /* ---------- 3D view ---------- */
 #hint3{position:absolute;right:18px;bottom:30px;font-size:9px;letter-spacing:.1em;text-transform:uppercase;
   color:var(--dim);pointer-events:none;opacity:.8;z-index:2;max-width:calc(50% - 310px);text-align:right}
@@ -608,6 +621,14 @@ i.ask{background:#fff!important;animation:pulse 1.1s ease-in-out infinite}
   <canvas id="tl" aria-label="Timeline: click to jump"></canvas>
   <div id="card"></div>
 </main>
+<form id="reply" hidden autocomplete="off" aria-label="Reply to this session">
+  <div class="rq" id="rpq"><button type="button" data-t="Yes, do that.">yes, do that</button
+    ><button type="button" data-t="No. Do this instead: ">no, instead…</button
+    ><button type="button" data-t="Stop and wait for me.">stop and wait</button></div>
+  <input id="rpt" maxlength="2000" enterkeyhint="send" aria-label="Reply">
+  <button id="rps">send</button>
+  <span id="rpn" role="status"></span>
+</form>
 <div id="prompt"><span class="p1">claude</span><span class="p2" id="ptitle"># —</span
   ><span id="st" role="status"></span>
   <div id="ctl"><button id="prev" title="Previous event (←)">◂</button
@@ -1889,7 +1910,7 @@ $("#prev").onclick=()=>manual(ci()-1);$("#next").onclick=()=>manual(ci()+1);$("#
 $("#live").onclick=goLive;
 $("#spd").onclick=()=>{speed=speed>=8?1:speed*2;panelsSoon()};
 document.addEventListener("keydown",ev=>{
-  if(ev.metaKey||ev.ctrlKey||ev.altKey||!arch.hidden||ev.target.closest?.("#sets"))return;
+  if(ev.metaKey||ev.ctrlKey||ev.altKey||!arch.hidden||ev.target.closest?.("#sets,#reply"))return;
   if(ev.key==="ArrowRight")manual(ci()+1);
   else if(ev.key==="ArrowLeft")manual(ci()-1);
   else if(ev.key===" "&&!ev.target.closest("button")){
@@ -1988,6 +2009,10 @@ function phoneLinks(){
             ?`On this Wi-Fi, with the key:`+row(d.lan)+
               `<div class="w">anyone with this link on the same network can see your sessions</div>`
             :"")
+          +(d.code_file
+            ?`Replies need a code, asked for once in each browser. To see it, run:`+
+              `<div class="u"><code>cat ${esc(d.code_file)}</code><button data-copy="cat ${esc(d.code_file)}">copy</button></div>`
+            :"")
     })
     .catch(()=>{})
 }
@@ -2026,6 +2051,88 @@ addEventListener("keydown",ev=>{
     if(HI!=null)pickAgent(HI)
   }
 });
+
+// ---------- reply: send a message into the session on screen ----------
+// The server says whether this device may, and whether the session has the add-on that delivers it.
+const rpForm=$("#reply"),rpIn=$("#rpt"),rpNote=$("#rpn");
+let rpAccess="no",rpFor=null,rpShown=null,rpSaid="",rpSaidAt=0;
+const rpCode=()=>{try{return localStorage.getItem("ab-reply-code")||""}catch(_){return""}};
+function rpKeep(code){try{code?localStorage.setItem("ab-reply-code",code):localStorage.removeItem("ab-reply-code")}catch(_){}}
+const rpHeaders=()=>rpCode()?{"X-Agent-Brain-Code":rpCode()}:{};
+// the one transcript a reply would go to: a Projects project needs one of its threads picked
+function rpTarget(){
+  if(!session||gone||mode!=="live"||pastAt())return null;
+  const T=session.threads;
+  if(!T)return{id:session.id,title:session.title};
+  const c=T.length===1?T[0]:T.find(c=>c.n===TH);
+  return c?{id:c.id,title:c.title}:null
+}
+function rpSay(t){rpSaid=t;rpSaidAt=Date.now();rpNote.textContent=t}
+async function rpUI(){
+  if(!LOCAL)return;
+  const to=rpTarget();
+  let d={access:"no",listening:false};
+  if(to){
+    try{
+      const had=rpCode();
+      d=await (await fetch("/reply?session="+encodeURIComponent(to.id),{headers:rpHeaders(),cache:"no-store"})).json();
+      // a code the server turns down is dropped, so that it is not tried again until locked out
+      if(d.access==="code"&&had){rpKeep("");rpSay("that reply code is not right")}
+    }catch(_){return}
+  }
+  rpAccess=d.access;
+  rpForm.hidden=!to||d.access==="no";
+  if(rpForm.hidden)return;
+  // nothing is queued behind an open question: it would arrive whenever that is answered, out of place
+  const code=d.access==="code",asking=TS?.s==="ask",ok=!code&&d.listening&&!asking;
+  rpShown=to.id;
+  $("#rpq").hidden=!ok;
+  rpIn.hidden=$("#rps").hidden=!code&&!ok;
+  rpIn.type=code?"password":"text";
+  rpIn.placeholder=code?"reply code, once (⚙ on the computer says where)":`reply to “${to.title}”`;
+  $("#rps").textContent=code?"unlock":"send";
+  rpNote.textContent=Date.now()-rpSaidAt<6000?rpSaid
+    :code?""
+    :asking?"Claude is waiting on a question in the app: answer it there"
+    :!ok?"this session cannot take replies: only sessions started with the reply add-on can"
+    :""
+}
+// typing pins the session, so that auto-follow cannot move the reply to another one
+rpIn.addEventListener("input",()=>{
+  if(rpAccess!=="ok")return;
+  const to=rpTarget();
+  if(!rpIn.value){rpFor=null;return}
+  if(rpFor===null&&to){rpFor=to.id;if(!pin)follow(session.id)}
+});
+$("#rpq").addEventListener("click",ev=>{
+  const b=ev.target.closest("[data-t]");
+  if(!b)return;
+  rpIn.value=b.dataset.t;rpIn.dispatchEvent(new Event("input"));rpIn.focus()
+});
+rpForm.addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  const text=rpIn.value.trim(),to=rpTarget();
+  if(!text)return;
+  if(rpAccess==="code"){rpKeep(text);rpIn.value="";rpSaidAt=0;rpUI();return}
+  if(!to)return;
+  if(TS?.s==="ask"){rpUI();return}
+  if(rpShown!==to.id||(rpFor!==null&&rpFor!==to.id)){
+    rpFor=rpShown=to.id;
+    rpSay(`you switched sessions: this would go to “${to.title}”. Send again if that is right`);
+    return
+  }
+  $("#rps").disabled=true;
+  try{
+    const r=await fetch("/reply",{method:"POST",
+      headers:{...rpHeaders(),"Content-Type":"application/json","X-Agent-Brain":"reply"},
+      body:JSON.stringify({session:to.id,text})});
+    const d=await r.json();
+    if(r.ok){rpIn.value="";rpFor=null;rpSay("sent: it shows in the chat once Claude gets it")}
+    else rpSay("not sent: "+(d.error||r.status))
+  }catch(_){rpSay("not sent: the server did not answer")}
+  $("#rps").disabled=false
+});
+setInterval(rpUI,3000);
 
 // ---------- notifications: a session in the fleet changes into asking (or into your turn) ----------
 // browsers give these only to a secure page (https, or this computer itself), and a baked replay has no fleet
@@ -2134,8 +2241,10 @@ function connect(){
     gone=reset&&!!pin&&!d.session;
     if(gone)session=null;
     if(d.session){
-      if(!session||session.id!==d.session.id)reset=true;
+      const moved=!session||session.id!==d.session.id;
+      if(moved)reset=true;
       session=d.session;
+      if(moved)setTimeout(rpUI,0);
       // a pinned thread of a Projects project comes back as the whole project: pin the project instead
       if(d.reset&&pin&&d.session.id!==pin){
         const one=d.session.threads?.find?.(c=>c.id===pin);

@@ -146,6 +146,25 @@ def check_projects(tmp):
         s.poll()
         assert s.state() == "wait", "a stopped subagent still reads as running"
 
+    # messages that enter a running turn, typed or sent from the page, and one sent to an idle session
+    plug = {"kind": "plugin", "name": "agent-brain-reply"}
+    framed = "Sent through Agent Brain's reply box: "
+
+    def queued(prompt, **more):
+        return {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "prompt": prompt, **more}}
+
+    path = os.path.join(tmp, "queued.jsonl")
+    with open(path, "w") as f:
+        for rec in (queued("no, do this instead"), queued(framed + "yes do that\n\nThis is how Claude Code surfaces it", origin=plug),
+                    queued("report in", origin={"kind": "peer"}), {**queued("x"), "attachment": {"type": "date"}},
+                    {"type": "user", "origin": plug, "message": {"content": "The agent-brain-reply plugin sent a message:\n"
+                     + framed + "two\n\nlines\n\nThis is how Claude Code surfaces a prompt a plugin submits."}}):
+            f.write(json.dumps(rec) + "\n")
+    s = bt.Session(path)
+    s.poll()
+    got = [(e["x"], e.get("via")) for e in s.events()]
+    assert got == [("no, do this instead", None), ("yes do that This is how Claude Code surfaces it", "page"), ("two lines", "page")], f"queued messages: {got}"
+
     check_project_threads(tmp)
     check_rewound(tmp)
 
@@ -327,6 +346,9 @@ def main():
         check_access(parse)
         import server_checks
         server_checks.run(parse)
+        import reply_checks
+        reply_checks.check_rules(parse)
+        reply_checks.check_server(parse, free_port())
     finally:
         shutil.rmtree(parse, ignore_errors=True)
     port = free_port()

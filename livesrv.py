@@ -254,8 +254,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, "text/html; charset=utf-8", open(os.path.join(HERE, "index.html"), "rb").read())
         if u.path == "/sessions":
             rows = sorted(((a, p) for p, a in bt.scan().items()), reverse=True)[:30]
-            out = [{"id": bt.sid(p), "project": os.path.basename(p if bt.is_project(p) else os.path.dirname(p)), "active": a}
-                   for a, p in rows]
+            out = [{"id": bt.sid(p), "project": os.path.basename(os.path.dirname(
+                        (bt.project_threads(p) or [p])[-1] if bt.is_project(p) else p)), "active": a} for a, p in rows]
             return self.send(200, "application/json", json.dumps(out).encode())
         if u.path == "/history":  # every session by title, for the page's search
             out = bt.history((q.get("q") or [""])[0][:200], count(q, "limit", 50))

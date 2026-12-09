@@ -167,7 +167,46 @@ def check_projects(tmp):
 
     check_project_threads(tmp)
     check_worktree_threads(tmp)
+    check_same_folder_projects(tmp)
     check_rewound(tmp)
+
+
+def check_same_folder_projects(tmp):
+    """Threads go by the project they name: two projects made for one folder (one deleted, then another
+    of the same name) stay apart, and a thread that moved to another folder stays with its own."""
+    import brain_trace as bt
+    os.environ["AGENT_BRAIN_DESKTOP"] = os.path.join(tmp, "no-desktop")
+    root = os.path.join(tmp, "same-folder")
+    old, new = "chan_01OLDoldOLD", "chan_01NEWnewNEW"
+
+    def wake(chan):
+        return f'<wake reason="mention">\n<project id="{chan}" type="project">\n<message id="m" from="human">go</message>\n</project>\n</wake>'
+
+    def thread(folder, name, hour, chan, read=""):
+        os.makedirs(os.path.join(root, folder), exist_ok=True)
+        path = os.path.join(root, folder, name + ".jsonl")
+        t = f"2026-12-08T{hour}:00:00Z"
+        recs = [{"type": "queue-operation", "timestamp": t, "content": wake(chan)},
+                {"type": "user", "projectsSession": True, "timestamp": t, "cwd": "/home/u/Blog",
+                 "message": {"content": wake(chan)}},
+                {"type": "user", "projectsSession": True, "timestamp": t, "message": {"content": [
+                    {"type": "tool_result", "tool_use_id": "x", "content": read}]}}]
+        with open(path, "w") as f:
+            f.writelines(json.dumps(r) + "\n" for r in recs)
+        return path
+
+    a = thread("-home-u-Blog", "old-one", "10", old)
+    b = thread("-home-u-Blog--worktrees-design", "old-design", "11", old)
+    c = thread("-home-u-Blog", "new-one", "12", new, read=wake(old))
+    first, second = os.path.join(root, old), os.path.join(root, new)
+    assert sorted(bt.sessions(root)) == sorted([first, second]), f"units {bt.sessions(root)}"
+    assert sorted(bt.scan(root)) == sorted([first, second]), "scan differs from sessions"
+    assert bt.project_threads(first) == [a, b] and bt.project_threads(second) == [c], "threads mixed"
+    assert bt.sid(first) == old and bt.find(old, root) == first and bt.find(new, root) == second, "not found by id"
+    assert bt.find("old-design", root) == first and bt.find("new-one", root) == second, "not found by a thread"
+    assert bt.find("chan_01GONE", root) is None, "an unknown project was found"
+    rows = {r["id"]: (r["project"], r["threads"]) for r in bt.history(root=root)["rows"]}
+    assert rows == {old: ("Blog", 2), new: ("Blog", 1)}, f"history {rows}"
 
 
 def check_worktree_threads(tmp):

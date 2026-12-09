@@ -140,8 +140,10 @@ the reply. Sessions started after that can take replies; the page shows a reply 
   Under each spine: the thread's title and where it stands (working, waiting on you, ready for
   review, done, idle). Every spine ends at its own newest step (replay walks all threads in time
   order). Tap a name, or a chip above the graph, to see that thread alone; "all threads" goes back.
-  The eight most recently active threads are drawn. Threads the desktop app runs in worktrees
-  (`.claude/worktrees/`) count as the same project. Only threads that run on this computer appear:
+  The eight most recently active threads are drawn. Threads count as one project when their
+  transcripts name the same one, so a project deleted and made again for the same folder stays
+  apart; a thread that names none goes by its folder (worktrees under `.claude/worktrees/` count as
+  the folder they were made from). Only threads that run on this computer appear:
   a project's coordinator and its cloud threads leave no transcript here. Titles and states come
   partly from the desktop app's session records (only the title, its turn summary and the archived
   flag are read from them).

@@ -42,6 +42,10 @@ RELAYED = (re.compile(r'<message\b([^>]*\bfrom="human"[^>]*)>(.*?)</message>', r
 MSG_ID = re.compile(r'(?<![\w-])id="([^"]+)"')
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 WORKTREE = re.compile(r"/\.claude/worktrees/.*")  # what follows a folder in the path of its worktree
+# The project a thread belongs to, as the app names it at the start of the thread's transcript: only
+# inside the <wake> or <relay> it opens a message with, not in anything the thread read later.
+PROJECT_TAG = re.compile(rb'"(?:content|prompt)":\s*"<(?:wake|relay)\b(?:[^"\\]|\\.)*?'
+                         rb'<project id=\\"(chan_[A-Za-z0-9]{1,80})\\"')
 
 # A Bash call without a description is labelled with the programs it runs. Builtins and glue are
 # dropped; plain file tools only show when nothing else ran.
@@ -629,8 +633,8 @@ def _locked(fn):
 
 class Session:
     """What the page shows as one session: a transcript with its subagents, or, for a Projects project,
-    all of its threads (each one a transcript of its own in the project's folder) merged into one trace.
-    `path` is the transcript, or the folder for a project (see sessions()).
+    all of its threads (each one a transcript of its own) merged into one trace.
+    `path` is the transcript, or what stands for the project (see sessions()).
 
     The server's watcher and request threads share sessions, so every method takes the session's
     lock: two polls at once would read the same lines twice, and a poll can add a subagent while
@@ -939,45 +943,50 @@ def repo_name(cwd):
 
 
 def is_project(path):
-    """True for the path standing for a Projects project (a folder), not for one transcript."""
+    """True for the path standing for a Projects project (see _group), not for one transcript."""
     return not path.endswith(".jsonl")
 
 
 def activity(path):
-    """Last time a session's main file or any of its subagent files changed (for a project folder:
-    any of its threads)."""
+    """Last time a session's main file or any of its subagent files changed (for a project: any of
+    its threads)."""
     if is_project(path):
         return max((activity(p) for p in project_threads(path)), default=0.0)
     return max(_mtime(path), _subagents_mtime(path))
 
 
-_THREADS = {}  # transcript -> (bytes read, is a Projects thread, first timestamp)
+_THREADS = {}  # transcript -> (bytes read, is a Projects thread, first timestamp, project id)
 HEAD = 256 * 1024
 THREAD_IDS, THREAD_LANES = 10 ** 9, 1000
 PROJECT_THREADS = 12  # the most recent threads of a project that are shown together
 
 
 def thread_info(path, now=None):
-    """(is it a Projects thread, when it started), from the start of the file; cached."""
+    """(is it a Projects thread, when it started, its project's id or ""), from the start of the file;
+    cached."""
     got = _THREADS.get(path)
-    if got and (got[1] or got[0] >= HEAD):
-        return got[1], got[2]
+    if got and (got[1] and got[3] or got[0] >= HEAD):
+        return got[1:]
     size = _look(path, now or time.time())[1]
     if got and got[0] == size:
-        return got[1], got[2]
+        return got[1:]
     try:
         with open(path, "rb") as f:
             head = f.read(HEAD)
     except OSError:
-        return False, ""
+        return False, "", ""
     m = re.search(rb'"timestamp":\s*"([^"]{10,40})"', head)
-    got = _THREADS[path] = (len(head), bool(re.search(rb'"projectsSession":\s*true', head)), m.group(1).decode() if m else "")
-    return got[1], got[2]
+    named = PROJECT_TAG.search(head)
+    got = _THREADS[path] = (len(head), bool(re.search(rb'"projectsSession":\s*true', head)),
+                            m.group(1).decode() if m else "", named.group(1).decode() if named else "")
+    return got[1:]
 
 
-# The desktop app runs a project's threads in worktrees (<folder>/.claude/worktrees/<name>), and Claude
-# Code keeps a transcript folder for each. A project is all of them, under its own folder's name, which
-# need not exist: every thread may have a worktree.
+# A project is the threads that name it, whichever folders they ran in: a project deleted and made
+# again for the same folder is another one. A thread that names none goes by its folder. The desktop app
+# runs threads in worktrees (<folder>/.claude/worktrees/<name>), each with a transcript folder of its
+# own, so there the folder is the one the worktree was made from, which need not have a transcript
+# folder: every thread may have a worktree.
 WORKTREE_DIR = "--claude-worktrees-"  # the same, as it reads in a transcript folder's name
 
 
@@ -987,62 +996,68 @@ def _home(folder):
     return os.path.join(head, name.split(WORKTREE_DIR, 1)[0] or name)
 
 
-def project_threads(folder):
-    """The Projects threads of one project, from its transcript folder and its worktrees', oldest first
-    (at most PROJECT_THREADS)."""
+def _group(path, project):
+    """The path standing for a thread's project: <root>/<project id> (no such file), else its folder."""
+    folder = os.path.dirname(path)
+    return os.path.join(os.path.dirname(folder), project) if project else _home(folder)
+
+
+def project_threads(group):
+    """The threads of one project, oldest first (at most PROJECT_THREADS)."""
     now = time.time()
     files = {}
-    for f in _entries(os.path.dirname(folder), "", now).values():
-        if _home(f) == folder:
-            files.update(_entries(f, ".jsonl", now))
+    for _, found in _tree(os.path.dirname(group), now):
+        files.update(found)
     old = left_behind(files)
-    found = []
+    threads = []
     for p in files.values():
-        marked, start = thread_info(p, now)
-        if marked and p not in old:
-            found.append((start, p))
-    found.sort()
-    return [p for _, p in found[-PROJECT_THREADS:]]
+        marked, start, project = thread_info(p, now)
+        if marked and p not in old and _group(p, project) == group:
+            threads.append((start, p))
+    threads.sort()
+    return [p for _, p in threads[-PROJECT_THREADS:]]
 
 
-def _project_id(folder):
-    name = os.path.basename(folder.rstrip("/\\"))
+def _project_id(group):
+    name = os.path.basename(group.rstrip("/\\"))
+    if name.startswith("chan_"):
+        return name
     m = re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", name)
     return m.group(0) if m else "project-" + hashlib.sha1(name.encode()).hexdigest()[:12]
 
 
 def sid(path):
-    """A session's id: the transcript's name, or for a project folder the project's own id."""
+    """A session's id: the transcript's name, or for a project the project's own id."""
     return _project_id(path) if is_project(path) else os.path.basename(path)[:-6]
 
 
 def _tree(root, now):
-    """[(project folder, {session id: transcript})] for everything under the root."""
+    """[(transcript folder, {session id: transcript})] for everything under the root."""
     return [(f, _entries(f, ".jsonl", now)) for f in _entries(root or projects_root(), "", now).values()]
 
 
 def _survey(root, now):
-    """(plain transcripts, {project folder: [(start, Projects thread)]})."""
+    """(plain transcripts, {project: [(start, Projects thread)]})."""
     tree = _tree(root, now)
     by_id = {}
     for _, files in tree:
         by_id.update(files)
     old = left_behind(by_id)
     plain, projects = [], {}
-    for folder, files in tree:
+    for _, files in tree:
         for p in files.values():
             if p in old:
                 continue
-            marked, start = thread_info(p, now)
+            marked, start, project = thread_info(p, now)
             if marked:
-                projects.setdefault(_home(folder), []).append((start, p))
+                projects.setdefault(_group(p, project), []).append((start, p))
             else:
                 plain.append(p)
     return plain, projects
 
 
 def sessions(root=None):
-    """Everything to show as one session each: plain transcripts, and one folder per Projects project
+    """Everything to show as one session each: plain transcripts, and one path per Projects project
     standing for all of that project's threads."""
     plain, projects = _survey(root, time.time())
     return plain + sorted(projects)
@@ -1060,13 +1075,13 @@ def scan(root=None):
         return max(mtime, subs)
 
     out = {p: last(p) for p in plain}
-    for folder in sorted(projects):
-        out[folder] = max(last(p) for _, p in sorted(projects[folder])[-PROJECT_THREADS:])
+    for group in sorted(projects):
+        out[group] = max(last(p) for _, p in sorted(projects[group])[-PROJECT_THREADS:])
     return out
 
 
 def find(session_id, root=None):
-    """The path (transcript or project folder) for a session id, including the id of any one thread.
+    """The path (transcript or project) for a session id, including the id of any one thread.
     The id of an old copy left by a rewind finds the chat where it is now. Looks the id up by name,
     without going through every transcript."""
     now = time.time()
@@ -1079,13 +1094,17 @@ def find(session_id, root=None):
             p = files.get(want)
             if p and not thread_info(p, now)[0] and not _left(p, want, moved, exists):
                 return p
-        for folder, files in tree:  # a project, by its own id
-            if _project_id(_home(folder)) == want and any(
-                    thread_info(p, now)[0] and not _left(p, i, moved, exists) for i, p in files.items()):
-                return _home(folder)
-        for folder, files in tree:  # one of a project's threads
-            if want in files and any(sid(t) == want for t in project_threads(_home(folder))):
-                return _home(folder)
+        # a project, by its own id: one named by its threads, or one that goes by a folder
+        named = [os.path.join(root or projects_root(), want)] if want.startswith("chan_") else []
+        for group in named + [_home(f) for f, _ in tree if _project_id(_home(f)) == want]:
+            if project_threads(group):
+                return group
+        for _, files in tree:  # one of a project's threads
+            p = files.get(want)
+            if p:
+                group = _group(p, thread_info(p, now)[2])
+                if p in project_threads(group):
+                    return group
     return None
 
 
@@ -1199,7 +1218,7 @@ def history(query="", limit=50, root=None, budget=None):
                 meta = found[0][1]
                 title = session_title(meta, app.get(ident))
                 titles = [title]
-            project = project_name(meta["cwd"]) or base(path if group else os.path.dirname(path))
+            project = project_name(meta["cwd"]) or base(os.path.dirname(found[0][0]))
             if words:
                 hay = " ".join(titles + [project, time.strftime("%Y-%m-%d %b %B", time.localtime(active))]).lower()
                 ids = [ident] + ([os.path.basename(p)[:-6] for p in files] if group else [])
